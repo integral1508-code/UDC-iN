@@ -1,6 +1,6 @@
 # HC, MCI, and AD proteomic analyses
 
-This directory contains R scripts for comparing protein abundance and pathway enrichment among healthy controls (HC), individuals with mild cognitive impairment (MCI), and individuals with Alzheimer's disease (AD) in directly induced neurons (UDC-iNs). The analyses use one UDC-iN sample per included donor. The original matched AD donor exclusion is retained, leaving 11 AD-derived UDC-iN samples.
+This directory contains R scripts for comparing protein abundance and pathway enrichment among healthy controls (HC), individuals with mild cognitive impairment (MCI), and individuals with Alzheimer's disease (AD) in directly induced neurons (UDC-iNs). The analyses use one UDC-iN sample per included donor. One donor initially classified as having AD was excluded following a definitive clinical diagnosis of a condition other than AD, leaving 11 AD-derived UDC-iN samples.
 
 ## Requirements
 
