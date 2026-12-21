@@ -4,8 +4,8 @@ This directory contains R scripts used for transcriptomic analyses in this study
 
 ## Analyses
 
-- [UDC-iN vs UDC](UDC-iN_vs_UDC/): paired comparison of directly induced neurons and parental cells.
-- [NPC vs HC](NPC_vs_HC/): comparison of NPC and HC samples in UDC-iNs and iPSC-iNs.
+- [UDC-iN vs UDC]: paired comparison of directly induced neurons and parental cells.
+- [NPC vs HC]: comparison of NPC and HC samples in UDC-iNs and iPSC-iNs.
 
 ## Code reproducibility
 
