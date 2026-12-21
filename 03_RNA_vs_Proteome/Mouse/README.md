@@ -1,6 +1,6 @@
 # Mouse cerebral cortex RNA–protein discordance analyses
 
-This directory contains R scripts for reanalyzing published RNA-seq and proteomic data from mouse cerebral cortex at 3, 12, and 24 months of age (Li et al.). The scripts use published log2 fold changes and adjusted P values, rather than refitting the original mouse models.
+This directory contains R scripts for reanalyzing published RNA-seq and proteomic data from mouse cerebral cortex at 3, 12, and 24 months of age, obtained from Li et al. (Orchestrated multi-omic remodeling underlies brain aging, Neuron, 2026; https://doi.org/10.1016/j.neuron.2026.10.030). The scripts use published log2 fold changes and adjusted P values, rather than refitting the original mouse models.
 
 ## Requirements
 
