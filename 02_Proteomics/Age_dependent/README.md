@@ -1,6 +1,6 @@
 # Age-associated proteomic analyses
 
-This directory contains R scripts for investigating age-associated changes in protein abundance in directly induced neurons (UDC-iNs) and parental urine-derived cells (UDCs). The joint model uses 18 samples from nine paired healthy control (HC) donors, excluding the YoungControl group.
+This directory contains R scripts for investigating age-associated changes in protein abundance in directly induced neurons (UDC-iNs) and parental urine-derived cells (UDCs). The joint model uses 18 samples from nine paired healthy control (HC) donors, excluding the YoungControl group, which comprised a single donor who was substantially younger than the other HC donors.
 
 ## Requirements
 
