@@ -55,5 +55,3 @@ Positive slopes indicate increasing abundance with age. The interaction represen
 ## Reproducibility notes
 
 The scripts have been adapted from the original analysis code for public distribution, with the aim of preserving the original analytical procedures, statistical settings, and plotting parameters. Local desktop paths and automatic macOS opening commands, where present, were replaced with portable paths and batch-friendly execution. The patchwork package is loaded explicitly before figure composition to support fresh R sessions. Session information is recorded for all analyses. Use the original input workbooks and annotation package versions to reproduce the reported results.
-
-The original analyses were performed using the source datasets; however, the scripts have not been rerun in their current, generalized form.
