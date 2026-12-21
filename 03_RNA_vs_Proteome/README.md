@@ -4,7 +4,7 @@ This directory contains R scripts used for age-associated transcriptomic analyse
 
 ## Analyses
 
-- Human UDC-iNs: age-associated RNA-seq analysis in 15 healthy control (HC) donors, paired RNA–protein integration in nine shared HC donors, and preranked enrichment analyses of RNA minus protein age effects.
+- Human UDC-iNs: age-associated RNA-seq analysis in 15 HC donors, paired RNA–protein integration in nine shared HC donors, and preranked enrichment analyses of RNA minus protein age effects.
 - Mouse cerebral cortex: reanalysis of published RNA-seq and proteomics data from Li et al. (Orchestrated multi-omic remodeling underlies brain aging, Neuron, 2026; https://doi.org/10.1016/j.neuron.2026.10.030), gene-level RNA–protein discordance, and GO Biological Process GSEA of RNA minus protein log2 fold changes.
 - Human versus mouse: comparison of cytosolic ribosomal gene-set summaries and pathway enrichment patterns across human UDC-iNs and mouse cerebral cortex.
 
