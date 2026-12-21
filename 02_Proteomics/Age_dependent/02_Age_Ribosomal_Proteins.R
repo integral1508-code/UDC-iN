@@ -12,16 +12,21 @@ cran <- c('readxl','readr','dplyr','ggplot2','patchwork','tidyr')
 for (p in cran) if (!requireNamespace(p,quietly=TRUE)) install.packages(p,repos='https://cloud.r-project.org')
 if (!requireNamespace('BiocManager',quietly=TRUE)) install.packages('BiocManager',repos='https://cloud.r-project.org')
 for (p in c('limma')) if (!requireNamespace(p,quietly=TRUE)) BiocManager::install(p,ask=FALSE,update=FALSE)
-suppressPackageStartupMessages({library(readxl);library(readr);library(dplyr);library(ggplot2);library(limma)})
-D <- path.expand(Sys.getenv("PROTEOMICS_DATA_DIR", unset = "~/Desktop"))
-# Specify these manually if your filenames or folder locations differ.
-proteome_file <- file.path(D,'20230316_iN_batch_All_ys_Proteins_KM edited.xlsx')
-mapping_file <- file.path(D,'Proteome_対応表(2).xlsx')
-# GO table produced by the original HC age analysis.
-# Change this path if the folder is named differently.
-output <- file.path(D,'UDCiN_Age_Ribosomal_Figures_From_Original_JointModel')
+suppressPackageStartupMessages({library(readxl);library(readr);library(dplyr);library(ggplot2);library(limma);library(patchwork)})
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+proteome_file <- path.expand(Sys.getenv(
+  "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+))
+mapping_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "Proteome_対応表(2).xlsx")
+))
+for (p in c(proteome_file, mapping_file)) {
+  if (!file.exists(p)) stop("Missing input: ", p)
+}
+output <- file.path(results_dir, "02_Age_Ribosomal_Proteins")
 dir.create(output,recursive=TRUE,showWarnings=FALSE)
-for (p in c(proteome_file,mapping_file)) if (!file.exists(p)) stop('Missing input: ',p)
 write_csv_out <- function(x,name) readr::write_csv(as.data.frame(x),file.path(output,name),na='')
 clean <- function(x) trimws(as.character(x))
 # ---------------------------------------------------------------------------
@@ -61,16 +66,18 @@ keep <- rowSums(is.finite(ab)&ab>0)==ncol(ab)
 mat <- log2(ab[keep,,drop=FALSE])
 variance <- apply(mat,1,var)
 mat <- mat[is.finite(variance)&variance>0,,drop=FALSE]
+
 # ---------------------------------------------------------------------------
 # 2. Identify cytosolic ribosomal proteins only (RPL/RPS; exclude MRPL/MRPS).
 # ---------------------------------------------------------------------------
 syms <- trimws(as.character(prot[['Gene Symbol']][as.integer(rownames(mat))]))
 syms[is.na(syms)] <- ''
+
 # ---------------------------------------------------------------------------
 # 3. Read original saved limma results. Refit coefficients ONLY for plotting nuisance-adjusted abundance.
 # ---------------------------------------------------------------------------
 # Read the ORIGINAL three contrasts, never recalculate FDR or select from a new fit.
-analysis_root <- file.path(D,'Proteome_HC_Age_JointModel_Sex_WithBatch')
+analysis_root <- file.path(results_dir, "01_Age_DEP_GO")
 paths <- c('UDCiN_Age','UDC_Age','Interaction')
 if(!dir.exists(analysis_root)) stop('Missing original analysis folder: ',analysis_root)
 original <- lapply(paths,function(nm) {
@@ -301,3 +308,6 @@ writeLines(c('Selection uses ORIGINAL UDCiN_Age/All_Proteins.csv FDR < 0.05; ori
  'Age association and between-cell-type slope differences are distinct tests.'),
  file.path(output,'Analysis_Notes.txt'))
 message('Completed: ',output)
+
+# Record runtime versions for reproducibility.
+capture.output(sessionInfo(), file = file.path(output, "R_SessionInfo.txt"))

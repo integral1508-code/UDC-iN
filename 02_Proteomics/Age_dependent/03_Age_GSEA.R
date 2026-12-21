@@ -19,13 +19,16 @@
 #
 # Interaction = UDC-iN age slope - UDC age slope
 # ============================================================
+
 options(
   stringsAsFactors = FALSE,
   repos = c(CRAN = "https://cloud.r-project.org")
 )
+
 # ============================================================
 # 1. Packages
 # ============================================================
+
 cran <- c(
   "readxl",
   "readr",
@@ -34,6 +37,7 @@ cran <- c(
   "stringr",
   "scales"
 )
+
 bioc <- c(
   "clusterProfiler",
   "ReactomePA",
@@ -41,6 +45,7 @@ bioc <- c(
   "AnnotationDbi",
   "enrichplot"
 )
+
 for (p in cran) {
   if (!requireNamespace(p, quietly = TRUE)) {
     install.packages(
@@ -49,9 +54,11 @@ for (p in cran) {
     )
   }
 }
+
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
   install.packages("BiocManager")
 }
+
 for (p in bioc) {
   if (!requireNamespace(p, quietly = TRUE)) {
     BiocManager::install(
@@ -61,56 +68,67 @@ for (p in bioc) {
     )
   }
 }
+
 suppressPackageStartupMessages({
   library(ggplot2)
 })
+
 set.seed(20261016)
+
 # ============================================================
 # 2. Paths
 # ============================================================
-D <- path.expand(Sys.getenv("PROTEOMICS_DATA_DIR", unset = "~/Desktop"))
-root <- file.path(
-  D,
-  "Proteome_HC_Age_JointModel_Sex_WithBatch"
-)
+
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+root <- file.path(results_dir, "01_Age_DEP_GO")
+
 if (!dir.exists(root)) {
   stop("Proteome result folder not found: ", root)
 }
+
 contrasts <- c(
   "UDC_Age",
   "UDCiN_Age",
   "Interaction"
 )
-# New common output folder
-# Original Interaction GSEA remains untouched.
-out_root <- file.path(
-  root,
-  "GSEA_All_Contrasts_Same_Method_nPerm10000"
-)
+
+out_root <- file.path(results_dir, "03_Age_GSEA")
+
 dir.create(
   out_root,
   recursive = TRUE,
   showWarnings = FALSE
 )
+
 # ============================================================
 # 3. Settings
 # ============================================================
+
 FDR_CUTOFF <- 0.05
+
 MIN_GS <- 10
 MAX_GS <- 500
+
 N_PERM <- 10000
 SEED <- 20261016
+
 TOP_N <- 10
+
 # ============================================================
 # 4. Output helpers
 # ============================================================
+
 W <- function(x, name, folder) {
+
   readr::write_csv(
     as.data.frame(x),
     file.path(folder, name),
     na = ""
   )
 }
+
 save_plot <- function(
     p,
     name,
@@ -118,6 +136,7 @@ save_plot <- function(
     height = 6,
     width = 9.5
 ) {
+
   ggplot2::ggsave(
     filename = file.path(
       folder,
@@ -130,6 +149,7 @@ save_plot <- function(
     bg = "white",
     limitsize = FALSE
   )
+
   ggplot2::ggsave(
     filename = file.path(
       folder,
@@ -142,33 +162,21 @@ save_plot <- function(
     limitsize = FALSE
   )
 }
+
 # ============================================================
 # 5. Find original proteome workbook
 #
 # Only needed when SYMBOL is absent from All_Proteins.csv
 # ============================================================
+
 find_workbook <- function() {
-  exact <- file.path(
-    D,
-    "20230316_iN_batch_All_ys_Proteins_KM edited.xlsx"
-  )
-  if (file.exists(exact)) {
-    return(exact)
-  }
-  hits <- list.files(
-    D,
-    pattern = "^20230316_iN_batch_All_ys_Proteins_KM edited.*\\.xlsx$",
-    full.names = TRUE
-  )
-  if (length(hits) != 1) {
-    stop(
-      "Cannot uniquely identify proteome workbook.\n",
-      "Matches: ",
-      paste(basename(hits), collapse = ", ")
-    )
-  }
-  hits
+  workbook <- path.expand(Sys.getenv(
+    "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+  ))
+  if (!file.exists(workbook)) stop("Missing proteome workbook: ", workbook)
+  workbook
 }
+
 # ============================================================
 # 6. Load original workbook annotation
 #
@@ -177,13 +185,19 @@ find_workbook <- function() {
 #
 # Never renumber rows after filtering.
 # ============================================================
+
 load_workbook_annotation <- function() {
+
   workbook <- find_workbook()
+
   sheets <- readxl::excel_sheets(workbook)
+
   sheet <- setdiff(sheets, "metadata")[1]
+
   if (is.na(sheet)) {
     stop("No usable worksheet found.")
   }
+
   raw <- as.data.frame(
     readxl::read_excel(
       workbook,
@@ -191,10 +205,12 @@ load_workbook_annotation <- function() {
       .name_repair = "minimal"
     )
   )
+
   required <- c(
     "Accession",
     "Gene Symbol"
   )
+
   if (!all(required %in% names(raw))) {
     stop(
       "Workbook missing columns: ",
@@ -204,6 +220,7 @@ load_workbook_annotation <- function() {
       )
     )
   }
+
   data.frame(
     ProteinID = as.character(seq_len(nrow(raw))),
     GeneSymbol = trimws(
@@ -215,6 +232,7 @@ load_workbook_annotation <- function() {
     stringsAsFactors = FALSE
   )
 }
+
 # ============================================================
 # 7. Obtain Gene Symbols
 #
@@ -223,20 +241,25 @@ load_workbook_annotation <- function() {
 # 1. Prefer SYMBOL already in All_Proteins.csv
 # 2. Otherwise match original worksheet rows
 # ============================================================
+
 prepare_proteins <- function(
     input,
     output
 ) {
+
   if (!file.exists(input)) {
     stop("Missing input: ", input)
   }
+
   res <- as.data.frame(
     readr::read_csv(
       input,
       show_col_types = FALSE
     )
   )
+
   required <- c("ProteinID", "t")
+
   if (!all(required %in% names(res))) {
     stop(
       "Missing columns in ",
@@ -248,20 +271,26 @@ prepare_proteins <- function(
       )
     )
   }
+
   res$ProteinID <- as.character(res$ProteinID)
+
   res$t <- suppressWarnings(
     as.numeric(res$t)
   )
+
   if (anyDuplicated(res$ProteinID)) {
     stop(
       "Duplicated ProteinID: ",
       input
     )
   }
+
   if ("SYMBOL" %in% names(res)) {
+
     res$GeneSymbol <- trimws(
       as.character(res$SYMBOL)
     )
+
     qc <- data.frame(
       Source = "Original CSV SYMBOL",
       OriginalRows = nrow(res),
@@ -273,25 +302,33 @@ prepare_proteins <- function(
         is.finite(res$t)
       )
     )
+
   } else {
+
     anno <- load_workbook_annotation()
+
     res <- dplyr::left_join(
       res,
       anno,
       by = "ProteinID"
     )
+
     matched <- !is.na(res$WorkbookAccession) &
       nzchar(res$WorkbookAccession)
+
     accession_consistent <- rep(
       NA,
       nrow(res)
     )
+
     if ("Accession" %in% names(res)) {
+
       accession_consistent <- matched &
         trimws(
           as.character(res$Accession)
         ) == res$WorkbookAccession
     }
+
     qc <- data.frame(
       Source = "Original worksheet row ID",
       OriginalRows = nrow(res),
@@ -304,17 +341,20 @@ prepare_proteins <- function(
         is.finite(res$t)
       )
     )
+
     W(
       qc,
       "00_Input_Match_QC.csv",
       output
     )
+
     if (sum(matched) < 0.9 * nrow(res)) {
       stop(
         "ProteinID-to-workbook matching failed.\n",
         "Inspect 00_Input_Match_QC.csv"
       )
     }
+
     if (
       "Accession" %in% names(res) &&
       any(
@@ -328,18 +368,22 @@ prepare_proteins <- function(
       )
     }
   }
+
   W(
     qc,
     "00_Input_Match_QC.csv",
     output
   )
+
   W(
     res,
     "01_Proteins_With_GeneSymbols.csv",
     output
   )
+
   res
 }
+
 # ============================================================
 # 8. SYMBOL -> ENTREZID
 #
@@ -349,10 +393,12 @@ prepare_proteins <- function(
 # - bitr mapping
 # - Mean moderated t per ENTREZID
 # ============================================================
+
 build_ranking <- function(
     res,
     output
 ) {
+
   gs <- res |>
     dplyr::filter(
       !is.na(GeneSymbol),
@@ -360,14 +406,17 @@ build_ranking <- function(
       !grepl("[,;/|]", GeneSymbol),
       is.finite(t)
     )
+
   valid_symbols <- AnnotationDbi::keys(
     org.Hs.eg.db::org.Hs.eg.db,
     keytype = "SYMBOL"
   )
+
   valid <- intersect(
     unique(gs$GeneSymbol),
     valid_symbols
   )
+
   qc <- data.frame(
     Metric = c(
       "FiniteT_and_single_SYMBOL_entries",
@@ -380,11 +429,13 @@ build_ranking <- function(
       length(valid)
     )
   )
+
   W(
     qc,
     "02_SYMBOL_Mapping_QC.csv",
     output
   )
+
   if (length(valid) < 100) {
     stop(
       "Only ", length(valid),
@@ -392,6 +443,7 @@ build_ranking <- function(
       "Inspect 02_SYMBOL_Mapping_QC.csv"
     )
   }
+
   mapped <- suppressMessages(
     clusterProfiler::bitr(
       valid,
@@ -400,6 +452,7 @@ build_ranking <- function(
       OrgDb = org.Hs.eg.db::org.Hs.eg.db
     )
   )
+
   if (
     is.null(mapped) ||
     nrow(mapped) < 100
@@ -408,14 +461,18 @@ build_ranking <- function(
       "SYMBOL-to-ENTREZID mapping failed."
     )
   }
+
   # Remove existing ENTREZID before join.
   # This prevents ENTREZID.x / ENTREZID.y.
+
   if ("ENTREZID" %in% names(gs)) {
+
     gs <- dplyr::select(
       gs,
       -dplyr::all_of("ENTREZID")
     )
   }
+
   mapped <- mapped |>
     dplyr::transmute(
       SYMBOL = as.character(SYMBOL),
@@ -425,6 +482,7 @@ build_ranking <- function(
       SYMBOL,
       ENTREZID
     )
+
   mapped_proteins <- dplyr::inner_join(
     gs,
     mapped,
@@ -436,9 +494,11 @@ build_ranking <- function(
       ProteinID,
       .keep_all = TRUE
     )
+
   if (!"ENTREZID" %in% names(mapped_proteins)) {
     stop("ENTREZID missing after mapping.")
   }
+
   ranked <- mapped_proteins |>
     dplyr::group_by(ENTREZID) |>
     dplyr::summarise(
@@ -454,36 +514,45 @@ build_ranking <- function(
       dplyr::desc(RankScore),
       ENTREZID
     )
+
   ranks <- ranked$RankScore
+
   names(ranks) <- ranked$ENTREZID
+
   ranks <- sort(
     ranks,
     decreasing = TRUE
   )
+
   if (
     length(ranks) < 100 ||
     anyDuplicated(names(ranks))
   ) {
     stop("Invalid ranked gene vector.")
   }
+
   W(
     mapped_proteins,
     "03_Mapped_Protein_Entries.csv",
     output
   )
+
   W(
     ranked,
     "04_Ranked_Genes_Mean_ModeratedT.csv",
     output
   )
+
   list(
     ranks = ranks,
     ranked = ranked
   )
 }
+
 # ============================================================
 # 9. Plot GSEA results
 # ============================================================
+
 plot_gsea <- function(
     z,
     contrast,
@@ -491,9 +560,11 @@ plot_gsea <- function(
     direction,
     output
 ) {
+
   if (!nrow(z)) {
     return(invisible(NULL))
   }
+
   z$PlotNES <- if (
     direction == "UP"
   ) {
@@ -501,10 +572,12 @@ plot_gsea <- function(
   } else {
     -z$NES
   }
+
   z$Term <- stringr::str_wrap(
     z$Description,
     width = 43
   )
+
   z <- z[
     order(
       -z$PlotNES,
@@ -514,19 +587,23 @@ plot_gsea <- function(
     ,
     drop = FALSE
   ]
+
   z$TermID <- factor(
     z$ID,
     levels = rev(z$ID)
   )
+
   lab <- stats::setNames(
     z$Term,
     z$ID
   )
+
   cols <- if (direction == "UP") {
     c("#B9473D", "#F0C6B8")
   } else {
     c("#235C91", "#BFD8ED")
   }
+
   p <- ggplot2::ggplot(
     z,
     ggplot2::aes(
@@ -591,6 +668,7 @@ plot_gsea <- function(
       axis.line.y = ggplot2::element_blank(),
       axis.ticks.y = ggplot2::element_blank()
     )
+
   save_plot(
     p,
     paste0(
@@ -607,9 +685,11 @@ plot_gsea <- function(
     )
   )
 }
+
 # ============================================================
 # 10. Process GSEA results
 # ============================================================
+
 process_gsea <- function(
     obj,
     contrast,
@@ -617,22 +697,27 @@ process_gsea <- function(
     output,
     ranked_genes
 ) {
+
   tab <- if (is.null(obj)) {
     data.frame()
   } else {
     as.data.frame(obj)
   }
+
   if (!nrow(tab)) {
+
     W(
       tab,
       paste0("05_", db, "_ALL.csv"),
       output
     )
+
     W(
       tab,
       paste0("06_", db, "_FDR005.csv"),
       output
     )
+
     return(
       data.frame(
         Contrast = contrast,
@@ -645,27 +730,32 @@ process_gsea <- function(
       )
     )
   }
+
   tab$Direction <- ifelse(
     tab$NES > 0,
     "UP",
     "DOWN"
   )
+
   W(
     tab,
     paste0("05_", db, "_ALL.csv"),
     output
   )
+
   sig <- tab[
     is.finite(tab$p.adjust) &
       tab$p.adjust < FDR_CUTOFF,
     ,
     drop = FALSE
   ]
+
   W(
     sig,
     paste0("06_", db, "_FDR005.csv"),
     output
   )
+
   summary <- data.frame(
     Contrast = contrast,
     Database = db,
@@ -675,12 +765,15 @@ process_gsea <- function(
     UP = sum(sig$NES > 0),
     DOWN = sum(sig$NES < 0)
   )
+
   for (direction in c("UP", "DOWN")) {
+
     z <- sig[
       sig$Direction == direction,
       ,
       drop = FALSE
     ]
+
     z <- z[
       order(
         z$p.adjust,
@@ -690,10 +783,12 @@ process_gsea <- function(
       ,
       drop = FALSE
     ]
+
     z <- head(
       z,
       TOP_N
     )
+
     W(
       z,
       paste0(
@@ -705,7 +800,9 @@ process_gsea <- function(
       ),
       output
     )
+
     if (!nrow(z)) next
+
     plot_gsea(
       z = z,
       contrast = contrast,
@@ -714,54 +811,71 @@ process_gsea <- function(
       output = output
     )
   }
+
   summary
 }
+
 # ============================================================
 # 11. Main GSEA loop
 # ============================================================
+
 all_summaries <- list()
+
 for (contrast in contrasts) {
+
   message("\n")
   message("====================================")
   message("GSEA: ", contrast)
   message("====================================")
+
   input <- file.path(
     root,
     contrast,
     "All_Proteins.csv"
   )
+
   output <- file.path(
     out_root,
     contrast
   )
+
   dir.create(
     output,
     recursive = TRUE,
     showWarnings = FALSE
   )
+
   # ----------------------------------------------------------
   # Original limma results
   # ----------------------------------------------------------
+
   res <- prepare_proteins(
     input = input,
     output = output
   )
+
   # ----------------------------------------------------------
   # SYMBOL -> ENTREZID -> mean moderated t
   # ----------------------------------------------------------
+
   ranking <- build_ranking(
     res = res,
     output = output
   )
+
   ranks <- ranking$ranks
+
   message(
     "Ranked genes: ",
     length(ranks)
   )
+
   # ----------------------------------------------------------
   # GO BP GSEA
   # ----------------------------------------------------------
+
   set.seed(SEED)
+
   go <- clusterProfiler::gseGO(
     geneList = ranks,
     OrgDb = org.Hs.eg.db::org.Hs.eg.db,
@@ -777,10 +891,13 @@ for (contrast in contrasts) {
     seed = TRUE,
     nPermSimple = N_PERM
   )
+
   # ----------------------------------------------------------
   # Reactome GSEA
   # ----------------------------------------------------------
+
   set.seed(SEED)
+
   reactome <- ReactomePA::gsePathway(
     geneList = ranks,
     organism = "human",
@@ -794,9 +911,11 @@ for (contrast in contrasts) {
     seed = TRUE,
     nPermSimple = N_PERM
   )
+
   # ----------------------------------------------------------
   # Save results
   # ----------------------------------------------------------
+
   summary_go <- process_gsea(
     obj = go,
     contrast = contrast,
@@ -804,6 +923,7 @@ for (contrast in contrasts) {
     output = output,
     ranked_genes = length(ranks)
   )
+
   summary_reactome <- process_gsea(
     obj = reactome,
     contrast = contrast,
@@ -811,26 +931,33 @@ for (contrast in contrasts) {
     output = output,
     ranked_genes = length(ranks)
   )
+
   summary_df <- dplyr::bind_rows(
     summary_go,
     summary_reactome
   )
+
   W(
     summary_df,
     "09_GSEA_Summary.csv",
     output
   )
+
   all_summaries[[contrast]] <- summary_df
+
   # ----------------------------------------------------------
   # Translation elongation enrichment plot
   # Same as original Interaction code
   # ----------------------------------------------------------
+
   react_tab <- if (is.null(reactome)) {
     data.frame()
   } else {
     as.data.frame(reactome)
   }
+
   if (nrow(react_tab)) {
+
     elong <- react_tab[
       grepl(
         "Eukaryotic Translation Elongation",
@@ -840,12 +967,15 @@ for (contrast in contrasts) {
       ,
       drop = FALSE
     ]
+
     W(
       elong,
       "10_Eukaryotic_Translation_Elongation.csv",
       output
     )
+
     if (nrow(elong)) {
+
       eg <- tryCatch(
         enrichplot::gseaplot2(
           reactome,
@@ -870,7 +1000,9 @@ for (contrast in contrasts) {
           NULL
         }
       )
+
       if (!is.null(eg)) {
+
         tryCatch(
           save_plot(
             eg,
@@ -889,9 +1021,11 @@ for (contrast in contrasts) {
       }
     }
   }
+
   # ----------------------------------------------------------
   # Analysis settings
   # ----------------------------------------------------------
+
   writeLines(
     c(
       paste("Contrast:", contrast),
@@ -927,28 +1061,38 @@ for (contrast in contrasts) {
       "Analysis_Settings.txt"
     )
   )
+
   capture.output(
     sessionInfo(),
     file = file.path(
       output,
-      "SessionInfo.txt"
+      "R_SessionInfo.txt"
     )
   )
+
   print(summary_df)
 }
+
 # ============================================================
 # 12. Combined summary
 # ============================================================
+
 combined <- dplyr::bind_rows(
   all_summaries
 )
+
 W(
   combined,
   "GSEA_All_Contrasts_Summary.csv",
   out_root
 )
+
 print(combined)
+
 message("\n====================================")
 message("ALL GSEA ANALYSES COMPLETED")
 message("====================================")
 message("Output: ", out_root)
+
+# Record runtime versions for reproducibility.
+capture.output(sessionInfo(), file = file.path(out_root, "R_SessionInfo.txt"))

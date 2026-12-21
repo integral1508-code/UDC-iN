@@ -1,6 +1,6 @@
 # ============================================================================
 # HC-only proteomics | joint paired age x cell-type model
-# Nature-style volcano + GO BP UP/DOWN top-10 GeneRatio dot plots
+# Volcano plots and GO BP UP/DOWN GeneRatio dot plots of all significant terms
 # Age modeled continuously PER 10 YEARS; UP/DOWN = increase/decrease with age.
 # ONE sex-adjusted joint model, donor-blocked; all 3 contrasts from SAME fit.
 # Batch-adjusted model; no sensitivity analyses.
@@ -13,16 +13,20 @@ if(!requireNamespace('BiocManager',quietly=TRUE)) install.packages('BiocManager'
 for(p in bioc) if(!requireNamespace(p,quietly=TRUE)) BiocManager::install(p,ask=FALSE,update=FALSE)
 suppressPackageStartupMessages({library(readxl);library(dplyr);library(ggplot2);library(ggrepel);library(limma);library(clusterProfiler);library(org.Hs.eg.db);library(AnnotationDbi)})
 set.seed(123)
-desktop <- path.expand(Sys.getenv("PROTEOMICS_DATA_DIR", unset = "~/Desktop"))
-find_excel <- function(exact,pattern) {
- p <- file.path(desktop,exact); if(file.exists(p)) return(p)
- v <- list.files(desktop,pattern=pattern,full.names=TRUE)
- if(length(v)!=1) stop('Could not uniquely identify ',exact,' on Desktop. Found: ',length(v))
- v
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+proteome_file <- path.expand(Sys.getenv(
+  "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+))
+mapping_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "Proteome_対応表(2).xlsx")
+))
+for (p in c(proteome_file, mapping_file)) {
+  if (!file.exists(p)) stop("Missing input: ", p)
 }
-input_file <- find_excel('20230316_iN_batch_All_ys_Proteins_KM edited.xlsx','^20230316_iN_batch_All_ys_Proteins_KM edited.*\\.xlsx$')
-mapping_file <- find_excel('Proteome_対応表(2).xlsx','^Proteome_対応表.*\\.xlsx$')
-root <- file.path(desktop,'Proteome_HC_Age_JointModel_Sex_WithBatch')
+input_file <- proteome_file
+root <- file.path(results_dir, "01_Age_DEP_GO")
 dir.create(root,recursive=TRUE,showWarnings=FALSE)
 # Age effect: BH FDR only; no effect-size cutoff.
 fdr_cutoff <- 0.05
@@ -103,7 +107,7 @@ make_dot <- function(df,direction,folder,cell) {
  p
 }
 # ============================================================================
-# ONE joint model: ~ Age10 * CellType + Sex, block = Donor
+# ONE joint model: ~ Age10 * CellType + Sex + Batch, block = Donor
 # 3 contrasts from same limma fit; batch-adjusted; no sensitivity analyses.
 # ============================================================================
 meta$Age10 <- (meta$Age_map - mean(unique(meta[,c('Donor','Age_map')])$Age_map))/10
@@ -238,4 +242,3 @@ write_csv(summary,file.path(root,'Analysis_Summary.csv'))
 capture.output(sessionInfo(),file=file.path(root,'R_SessionInfo.txt'))
 print(summary)
 cat('\nCompleted. Output:',root,'\n')
-if(Sys.info()[['sysname']]=='Darwin') system2('open',root,wait=FALSE)
