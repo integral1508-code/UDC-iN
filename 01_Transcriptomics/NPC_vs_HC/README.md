@@ -18,11 +18,9 @@ Create a `data/` directory in this folder and place the following files in it:
 | File | Description |
 | --- | --- |
 | `RNAseq_gene_count_matrix_26samples_GEO.csv` | Raw nonnegative integer counts, with a `Gene` column and sample IDs as the remaining column headers. |
-| `RNA-seq_Donor information_2.xlsx` | Sample metadata with the columns listed below. |
+| `RNA-seq_Donor information_2.xlsx` | Common sample metadata used by all three scripts, with the columns listed below. |
 
 Required metadata columns: `FASTQ name`, `Donor ID`, `Age`, `Condition`, `Batch`, and `Cell type`. Diagnosis values must be `HC` or `NPC`, and cell types must be `UDC-iN` or `iPSC-iN`. PCA and DEG/GO analyses require exact matching of sample IDs. The DEG heatmap selects UDC-iN samples from the same metadata.
-
-The original scripts used a workbook named `RNA-seq_Donor information_2(1).xlsx`. Rename a copy of that workbook to the default filename above, or specify its original path using `METADATA_FILE`.
 
 Input data are not included in this directory. Donor-level metadata should be handled in accordance with applicable ethical and data-sharing requirements.
 
@@ -53,5 +51,3 @@ Positive log2 fold changes indicate higher expression in NPC relative to HC. Abs
 ## Reproducibility notes
 
 The scripts have been adapted from the original analysis code for public distribution, with the aim of preserving the original analytical procedures, statistical settings, and plotting parameters. Local desktop paths and automatic macOS opening commands were replaced with portable paths and batch-friendly execution. Empty GO results are handled without failing the significance filter, and the statmod dependency for donor correlation estimation is explicitly installed if missing.
-
-The original analyses were performed using the source datasets; however, the scripts have not been rerun in their current, generalized form.
