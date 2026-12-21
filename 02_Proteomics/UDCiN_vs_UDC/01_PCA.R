@@ -1,14 +1,13 @@
 # ============================================================================
-# PROTEOMICS PCA | Healthy controls only | UDC-iN vs UDC
+# PROTEOMICS PCA | Healthy controls only | UDC vs UDC-iN
 # Matched to supplied RNA-seq PCA style: paired lines, 95% data ellipses,
 # donor age labels, blue UDC / red UDC-iN, no legend, 600-dpi PNG.
-# Input: 20230316_iN_batch_All_ys_Proteins_KM edited.xlsx
+# Input: 20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx
 # Method: log2(TMT Scaled abundance), no DESeq2/VST; all eligible proteins.
 # HC selection: Dx 1.HC ONLY; YoungControl excluded.
 # Label layout: non-overlapping outside columns; PCA coordinates unchanged.
 # Diagnosis and age are verified against Proteome_対応表(2).xlsx.
 # ============================================================================
-
 
 pkgs <- c('readxl','ggplot2','ggrepel','dplyr','tibble')
 for (p in pkgs) if (!requireNamespace(p,quietly=TRUE))
@@ -19,25 +18,22 @@ suppressPackageStartupMessages({
 })
 set.seed(123)
 
-
 # ---- Paths ----
-# Set PROTEOMICS_DATA_DIR to the directory containing both input files.
-desktop <- path.expand(Sys.getenv('PROTEOMICS_DATA_DIR', unset='~/Desktop'))
-input_file <- file.path(desktop,'20230316_iN_batch_All_ys_Proteins_KM edited.xlsx')
-if (!file.exists(input_file)) {
-  candidates <- list.files(desktop,pattern='^20230316_iN_batch_All_ys_Proteins_KM edited.*\\.xlsx$',full.names=TRUE)
-  if (length(candidates)==1) input_file <- candidates
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+proteome_file <- path.expand(Sys.getenv(
+  "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+))
+mapping_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "Proteome_対応表(2).xlsx")
+))
+for (p in c(proteome_file, mapping_file)) {
+  if (!file.exists(p)) stop("Missing input: ", p)
 }
-if (!file.exists(input_file)) stop('Cannot find the proteomics Excel file in the input directory. Edit input_file.')
-mapping_file <- file.path(desktop,'Proteome_対応表(2).xlsx')
-if (!file.exists(mapping_file)) {
-  candidates <- list.files(desktop,pattern='^Proteome_対応表.*\\.xlsx$',full.names=TRUE)
-  if (length(candidates)==1) mapping_file <- candidates
-}
-if (!file.exists(mapping_file)) stop('Cannot find Proteome_対応表(2).xlsx in the input directory.')
-outdir <- file.path(desktop,'Proteome_PCA_HC_UDC_vs_UDCiN_MainFigure')
+input_file <- proteome_file
+outdir <- file.path(results_dir, "01_PCA")
 dir.create(outdir,recursive=TRUE,showWarnings=FALSE)
-
 
 # ---- Authoritative diagnosis mapping from Proteome_対応表(2) ----
 # Mapping sheet has NO header: col1 = sample File Name, col2 = Dx,
@@ -52,7 +48,6 @@ map <- data.frame(
   stringsAsFactors=FALSE)
 map <- map[!is.na(map$Sample) & nzchar(map$Sample),,drop=FALSE]
 if (anyDuplicated(map$Sample)) stop('Duplicated sample names in mapping file.')
-
 
 meta_raw <- as.data.frame(read_excel(input_file,sheet='metadata',.name_repair='minimal'))
 required <- c('File Name','Type','ID2','Patient','Dx','Age','batch')
@@ -71,7 +66,6 @@ if (!all(meta_all$Sample %in% map$Sample))
   stop('Some metadata samples are absent from the diagnosis mapping: ',
        paste(setdiff(meta_all$Sample,map$Sample),collapse=' | '))
 meta_all <- left_join(meta_all,map,by='Sample')
-
 
 # Strictly use the diagnosis in the supplied correspondence table.
 meta <- meta_all %>%
@@ -100,7 +94,6 @@ cat('Selected:',n_distinct(meta$Donor),'HC donors and',nrow(meta),'samples\n')
 cat('Excluded YoungControl samples:',
     sum(meta_all$Dx_map=='6.YoungControl' & meta_all$CellType %in% c('UDC','iN'),na.rm=TRUE),'\n')
 
-
 # ---- Read abundance matrix; exact match to metadata File Name ----
 all_sheets <- excel_sheets(input_file)
 main_sheet <- setdiff(all_sheets,'metadata')[1]
@@ -126,7 +119,6 @@ rownames(ab) <- protein_id
 colnames(ab) <- meta$Sample
 if (any(ab < 0,na.rm=TRUE)) stop('Negative Scaled abundance values found.')
 
-
 # ---- Filtering and transformation ----
 # TMT scaled abundances may be missing; for a robust primary PCA use proteins
 # measured with strictly positive intensity in EVERY selected HC sample.
@@ -148,7 +140,6 @@ pca_df <- as.data.frame(pca$x[,1:2,drop=FALSE]) %>%
   rownames_to_column('Sample') %>% left_join(meta,by='Sample')
 stopifnot(!anyNA(pca_df$CellType),nrow(pca_df)==nrow(meta))
 
-
 # ---- Empirical 95% ellipses (same chi-square method as RNA-seq code) ----
 make_ellipse <- function(df,level=0.95,n=300) {
   xy <- as.matrix(df[,c('PC1','PC2')]); mu <- colMeans(xy)
@@ -164,12 +155,10 @@ ellipse_df <- bind_rows(lapply(levels(meta$CellType),function(ct)
   make_ellipse(pca_df[pca_df$CellType==ct,,drop=FALSE])))
 ellipse_df$CellType <- factor(ellipse_df$CellType,levels=levels(meta$CellType))
 
-
 # ---- Non-overlapping labels in separate columns (PCA coordinates unchanged) ----
 # Labels are placed in left/right columns outside each group's ellipse.
 # This is more reliable than ggrepel for tightly clustered paired samples.
 cell_colors <- c('UDC'='#3C78A6','UDC-iN'='#CC6859')
-
 
 spread_y <- function(y, min_gap) {
   if (length(y) <= 1) return(y)
@@ -181,12 +170,10 @@ spread_y <- function(y, min_gap) {
   out
 }
 
-
 span_x <- diff(range(c(pca_df$PC1,ellipse_df$PC1)))
 span_y <- diff(range(c(pca_df$PC2,ellipse_df$PC2)))
 if (span_x <= 0) span_x <- 1
 if (span_y <= 0) span_y <- 1
-
 
 # Assign each donor a distinct label row within its cell type.
 # Put UDC labels LEFT of UDC ellipse, UDC-iN labels RIGHT of UDC-iN ellipse.
@@ -208,7 +195,6 @@ make_labels <- function(ct, side) {
 }
 label_df <- bind_rows(make_labels('UDC','left'),make_labels('UDC-iN','right'))
 
-
 # Group names ABOVE all sample labels and ellipses; never inside the data cloud.
 group_labels <- bind_rows(lapply(levels(meta$CellType),function(ct) {
   pts <- pca_df[pca_df$CellType==ct,,drop=FALSE]
@@ -219,7 +205,6 @@ group_labels <- bind_rows(lapply(levels(meta$CellType),function(ct) {
 }))
 group_labels$CellType <- factor(group_labels$CellType,levels=levels(meta$CellType))
 
-
 # Limits include text anchors, group titles and ellipses; extra horizontal margin
 # is reserved for text extending beyond the label anchor points.
 all_x <- c(pca_df$PC1,ellipse_df$PC1,label_df$LabelX,group_labels$PC1)
@@ -227,7 +212,6 @@ all_y <- c(pca_df$PC2,ellipse_df$PC2,label_df$LabelY,group_labels$PC2)
 plot_span_x <- diff(range(all_x)); plot_span_y <- diff(range(all_y))
 x_limits <- range(all_x) + c(-0.22,0.22)*plot_span_x
 y_limits <- range(all_y) + c(-0.07,0.08)*plot_span_y
-
 
 # ---- Plot: original RNA-seq palette, ellipses, donor connections ----
 p_main <- ggplot(pca_df,aes(x=PC1,y=PC2)) +
@@ -262,7 +246,6 @@ p_main <- ggplot(pca_df,aes(x=PC1,y=PC2)) +
         legend.position='none',panel.grid=element_blank(),
         plot.margin=margin(30,42,28,42))
 
-
 # ---- Save ----
 png_file <- file.path(outdir,'Proteome_PCA_HC_UDC_vs_UDCiN_600dpi.png')
 pdf_file <- file.path(outdir,'Proteome_PCA_HC_UDC_vs_UDCiN.pdf')
@@ -282,7 +265,7 @@ write.csv(data.frame(TotalProteinRows=nrow(ab),CompletePositive=nrow(ab_complete
                      Donors=n_distinct(meta$Donor)),
           file.path(outdir,'PCA_QC_Summary.csv'),row.names=FALSE)
 capture.output(sessionInfo(),file=file.path(outdir,'R_SessionInfo.txt'))
-print(p_main)
+if (interactive()) print(p_main)
 cat('\n=== PROTEOME HC PCA COMPLETED ===\n')
 cat('Donors:',n_distinct(meta$Donor),' Samples:',nrow(meta),
     ' Proteins:',nrow(log2_mat),'\n')

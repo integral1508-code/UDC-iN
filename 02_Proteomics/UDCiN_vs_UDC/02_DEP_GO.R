@@ -12,7 +12,6 @@
 # differences, including any batch perfectly confounded with donor.
 # ============================================================================
 
-
 cran <- c('readxl','dplyr','ggplot2','ggrepel','stringr','tibble')
 bioc <- c('limma','clusterProfiler','org.Hs.eg.db','AnnotationDbi')
 for (p in cran) if (!requireNamespace(p,quietly=TRUE))
@@ -28,23 +27,21 @@ suppressPackageStartupMessages({
 })
 set.seed(123)
 
-
 # ---- 1. Inputs / settings ----
-# Set PROTEOMICS_DATA_DIR to the directory containing both input files.
-desktop <- path.expand(Sys.getenv('PROTEOMICS_DATA_DIR', unset='~/Desktop'))
-find_excel <- function(exact,regex) {
-  p <- file.path(desktop,exact)
-  if (file.exists(p)) return(p)
-  v <- list.files(desktop,pattern=regex,full.names=TRUE)
-  if (length(v)!=1) stop('Expected one matching file for ',exact,
-                        '; found ',length(v),'. Set path manually.')
-  v
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+proteome_file <- path.expand(Sys.getenv(
+  "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+))
+mapping_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "Proteome_対応表(2).xlsx")
+))
+for (p in c(proteome_file, mapping_file)) {
+  if (!file.exists(p)) stop("Missing input: ", p)
 }
-input_file <- find_excel('20230316_iN_batch_All_ys_Proteins_KM edited.xlsx',
-                         '^20230316_iN_batch_All_ys_Proteins_KM edited.*\\.xlsx$')
-mapping_file <- find_excel('Proteome_対応表(2).xlsx',
-                           '^Proteome_対応表.*\\.xlsx$')
-outdir <- file.path(desktop,'Proteome_HC_UDCiN_vs_UDC_Volcano_GO_Top10')
+input_file <- proteome_file
+outdir <- file.path(results_dir, "02_DEP_GO")
 dir.create(outdir,recursive=TRUE,showWarnings=FALSE)
 fdr_cutoff <- 0.05; lfc_cutoff <- 1; go_fdr_cutoff <- 0.05; top_n <- 10
 color_up <- '#CC6859';color_down <- '#3C78A6';color_ns <- '#C9CDD1'
@@ -55,7 +52,6 @@ save_fig <- function(p,stem,width,height) {
   ggsave(file.path(outdir,paste0(stem,'.pdf')),p,width=width,height=height,
          units='in',device='pdf',limitsize=FALSE)
 }
-
 
 # ---- 2. Diagnosis mapping and paired HC metadata ----
 map_raw <- as.data.frame(read_excel(mapping_file,col_names=FALSE,
@@ -90,7 +86,6 @@ meta$CellType <- factor(meta$CellType,levels=c('UDC','UDC-iN'))
 meta$Donor <- factor(meta$Donor,levels=unique(meta$Donor))
 write_csv(meta,'01_HC_Selected_Samples.csv')
 
-
 # ---- 3. Proteome matrix: same filtering as HC PCA ----
 main_sheet <- setdiff(excel_sheets(input_file),'metadata')[1]
 prot <- as.data.frame(read_excel(input_file,sheet=main_sheet,.name_repair='minimal'))
@@ -111,7 +106,6 @@ variances <- apply(log_mat,1,var)
 log_mat <- log_mat[is.finite(variances)&variances>0,,drop=FALSE]
 if(nrow(log_mat)<100) stop('Too few complete positive proteins.')
 
-
 # ---- 4. Paired limma: donor fixed effect, no additional batch correction ----
 design <- model.matrix(~Donor+CellType,data=meta)
 if(qr(design)$rank!=ncol(design)) stop('Design matrix is not full rank.')
@@ -128,7 +122,6 @@ res$Regulation <- ifelse(!is.na(res$adj.P.Val)&res$adj.P.Val<fdr_cutoff&
                          ifelse(!is.na(res$adj.P.Val)&res$adj.P.Val<fdr_cutoff&
                                   res$logFC< -lfc_cutoff,'DOWN','NS'))
 res$negLog10Padj <- -log10(pmax(res$adj.P.Val,.Machine$double.xmin))
-
 
 # ---- 5. UniProt accession -> human gene symbols / Entrez IDs ----
 # Proteomics uses UniProt accessions, NOT RNA-seq gene symbols.
@@ -147,7 +140,6 @@ write_csv(res,'02_Limma_All_Proteins.csv')
 write_csv(res[res$Regulation=='UP',,drop=FALSE],'03_Limma_UP.csv')
 write_csv(res[res$Regulation=='DOWN',,drop=FALSE],'04_Limma_DOWN.csv')
 write_csv(res[res$Regulation!='NS',,drop=FALSE],'05_Limma_All_Significant.csv')
-
 
 # ---- 6. Volcano ----
 vol <- res[is.finite(res$logFC)&is.finite(res$negLog10Padj),,drop=FALSE]
@@ -180,7 +172,6 @@ p_volcano <- ggplot(vol,aes(logFC,negLog10Padj))+
         axis.ticks=element_line(linewidth=0.45),
         legend.position='none',plot.margin=margin(20,25,20,20))
 save_fig(p_volcano,'01_Volcano_HC_UDCiN_vs_UDC',8,6.5)
-
 
 # ---- 7. GO BP ORA, UP/DOWN separately ----
 # GO universe = Entrez IDs of all proteins tested in limma and mapped.
@@ -223,7 +214,6 @@ down_top <- select_top(go_down_sig)
 write_csv(up_top,'10_GO_BP_UP_Top10.csv')
 write_csv(down_top,'11_GO_BP_DOWN_Top10.csv')
 
-
 # ---- 8. GO dot plot: GeneRatio X, highest GeneRatio at TOP ----
 make_dot <- function(df,direction) {
   if(!nrow(df)) {
@@ -256,7 +246,6 @@ make_dot <- function(df,direction) {
 p_go_up <- make_dot(up_top,'UP')
 p_go_down <- make_dot(down_top,'DOWN')
 
-
 # ---- 9. Reproducibility / summary ----
 summary <- data.frame(Metric=c('HC donors','HC samples','Proteins tested',
   'Proteins UP','Proteins DOWN','Mapped tested Entrez genes','Mapped UP genes',
@@ -280,7 +269,7 @@ writeLines(c('HC only: Dx_map == 1.HC; YoungControl excluded',
  'PNG 600 dpi and vector PDF'),file.path(outdir,'Analysis_Settings.txt'))
 capture.output(sessionInfo(),file=file.path(outdir,'R_SessionInfo.txt'))
 print(summary)
-print(p_volcano)
-if(!is.null(p_go_up)) print(p_go_up)
-if(!is.null(p_go_down)) print(p_go_down)
+if (interactive()) print(p_volcano)
+if(interactive() && !is.null(p_go_up)) print(p_go_up)
+if(interactive() && !is.null(p_go_down)) print(p_go_down)
 cat('\nCompleted. Output: ',outdir,'\n',sep='')
