@@ -18,11 +18,9 @@ Create a `data/` directory in this folder and place the following files in it:
 | File | Description |
 | --- | --- |
 | `RNAseq_gene_count_matrix_22samples_GEO.csv` | Raw nonnegative integer counts, with a `Gene` column and sample IDs as the remaining column headers. The marker heatmap requires unique gene symbols. |
-| `RNA-seq_Donor information.xlsx` | Sample metadata with the columns listed below. |
+| `RNA-seq_Donor information.xlsx` | Common sample metadata used by all three scripts, with the columns listed below. |
 
 Required metadata columns: `FASTQ name`, `Donor ID`, `Age`, `Condition`, and `Cell type`. Cell types must be `UDC` and `UDC-iN`. PCA and DEG/GO analyses require exact matching of sample IDs and one sample of each cell type per donor. The marker heatmap selects HC pairs from the metadata.
-
-The original marker heatmap script used a separately named metadata workbook (`RNA-seq_Donor information(5).xlsx`). Use the common metadata file only after confirming that it contains the same relevant records. Otherwise, specify the original workbook using `METADATA_FILE` for that script.
 
 Input data are not included in this directory. Donor-level metadata should be handled in accordance with applicable ethical and data-sharing requirements.
 
