@@ -1,5 +1,3 @@
-# Donor exclusion: The 72-year-old donor originally classified as AD was excluded from the analyses because the updated clinical diagnosis indicated that the donor did not have AD. Both matched UDC and UDC-iN samples from this donor were excluded, leaving 11 AD UDC-iN donors.
-
 # GSEA REANALYSIS: nPermSimple=10000; original AD/MCI design and global BH preserved.
 
 # ================================================================
@@ -50,42 +48,21 @@ suppressPackageStartupMessages({
 
 set.seed(20261016)
 
-D <- path.expand(Sys.getenv("PROTEOME_DATA_DIR", unset = "~/Desktop"))
-
-if (!dir.exists(D)) D <- path.expand("~")
-
-choose_input <- function(label,pattern) {
-
-  f <- list.files(D,pattern="\\.xlsx$",full.names=TRUE,ignore.case=TRUE)
-
-  hits <- f[grepl(pattern,basename(f),ignore.case=TRUE)]
-
-  if(length(hits)==1L) return(hits)
-
-  if(length(hits)>1L) {
-
-    # Prefer most recently modified if multiple versions exist.
-
-    hits <- hits[order(file.info(hits)$mtime,decreasing=TRUE)]
-
-    message("Multiple ",label," files; using newest: ",basename(hits[1]))
-
-    return(hits[1])
-
-  }
-
-  if(interactive()) return(file.choose())
-
-  stop("Cannot find ",label," in ",D)
-
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+proteome_file <- path.expand(Sys.getenv(
+  "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+))
+mapping_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "Proteome_対応表(2).xlsx")
+))
+for (p in c(proteome_file, mapping_file)) {
+  if (!file.exists(p)) stop("Missing input: ", p)
 }
-
-P <- file.path(D, "20230316_iN_batch_All_ys_Proteins_KM edited.xlsx")
-
-C <- file.path(D, "Proteome_対応表(2).xlsx")
-
-O <- file.path(D,"UDCiN_GO_BP_GSEA_MeanT_WithBatch_GlobalBH3Contrasts_nPerm10000_AD11")
-
+P <- proteome_file
+C <- mapping_file
+O <- file.path(results_dir, "02_GSEA_GO")
 dir.create(O,showWarnings=FALSE,recursive=TRUE)
 
 W <- function(z,name) readr::write_csv(as.data.frame(z),file.path(O,name),na="")
@@ -141,37 +118,21 @@ if(anyDuplicated(meta$Sample)) stop("Duplicate sample in metadata")
 meta <- merge(meta,cl,by="Sample",sort=FALSE)
 
 # Exclude the two samples from the same 72-year-old AD donor.
-
 # This analysis remains UDC-iN-only; UDC exclusion is recorded for audit.
-
 exclude_names <- c(
-
   UDCiN="Abundances (Scaled): F3: 131C, Sample, 03_AD__iN, 2_iN, 3_AD",
-
   UDC="Abundances (Scaled): F3: 127C, Sample, 3_AD_UDC, 1_UDC, 3_AD"
-
 )
-
 excluded <- meta[match(unname(exclude_names), meta$Sample), , drop=FALSE]
-
 if(nrow(excluded)!=2L || anyNA(excluded$Sample) ||
-
    !identical(as.character(excluded$Sample), unname(exclude_names)))
-
   stop("Cannot uniquely find both exact AD sample names in merged metadata.")
-
 if(any(excluded$Dx != "AD") ||
-
    any(!is.finite(excluded$Age) | excluded$Age != 72) ||
-
    length(unique(excluded$Donor)) != 1L ||
-
    !identical(as.character(excluded$CellType), c("iN","UDC")))
-
   stop("Excluded samples are not the expected same 72-year-old AD donor (iN + UDC).")
-
 W(excluded,"01_Excluded_AD_72y_UDC_and_UDCiN.csv")
-
 meta <- meta[!(meta$Sample %in% unname(exclude_names)), , drop=FALSE]
 
 meta <- meta[meta$CellType=="iN" & is.finite(meta$Age) &
@@ -195,7 +156,6 @@ if(anyDuplicated(meta$Donor))
   stop("Repeated UDC-iN donors: this code assumes one iN sample per donor.")
 
 if(any(table(meta$Dx)<2)) stop("Need at least 2 donors in each diagnosis")
-
 if(sum(meta$Dx=="AD") != 11L) stop("Expected 11 AD UDC-iN donors after exclusion; found ", sum(meta$Dx=="AD"))
 
 W(meta,"01_Selected_iN_Metadata.csv")
@@ -661,7 +621,6 @@ W(dplyr::bind_rows(overlap_summary),"15_Shared_GO_Counts.csv")
 writeLines(c(
 
  "UDC-iN only; HC/MCI/AD three contrasts: MCI-HC, AD-HC, AD-MCI",
-
  "Excluded one 72y AD donor (both UDC and UDC-iN sample names); AD iN donors=11.",
 
  "Protein matrix: TMT scaled abundance -> log2, complete cases across all selected iN samples.",
@@ -688,7 +647,7 @@ writeLines(c(
 
  file.path(O,"Analysis_Settings.txt"))
 
-capture.output(sessionInfo(),file=file.path(O,"SessionInfo.txt"))
+capture.output(sessionInfo(),file=file.path(O,"R_SessionInfo.txt"))
 
 message("DONE: ",O)
 

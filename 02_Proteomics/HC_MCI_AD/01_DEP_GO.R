@@ -1,10 +1,8 @@
-# Donor exclusion: The 72-year-old donor originally classified as AD was excluded from the analyses because the updated clinical diagnosis indicated that the donor did not have AD. Both matched UDC and UDC-iN samples from this donor were excluded, leaving 11 AD UDC-iN donors.
-
 # ============================================================================
 
 # HC / MCI / AD TMT proteomics: Volcano + GO BP UP/DOWN (UDC-iN ONLY)
 
-# Contrasts: MCI-HC, AD-HC, AD-MCI (positive = first-named group higher)
+# Contrasts: MCI-HC, AD-HC, AD-MCI (positive = first group higher)
 
 # limma empirical Bayes, independent UDC-iN donors, age+sex+batch adjusted
 
@@ -44,30 +42,21 @@ suppressPackageStartupMessages({
 
 set.seed(123)
 
-desktop <- path.expand(Sys.getenv("PROTEOME_DATA_DIR", unset = "~/Desktop"))
-
-find_excel <- function(exact,regex) {
-
-  f <- file.path(desktop,exact)
-
-  if(file.exists(f)) return(f)
-
-  matches <- list.files(desktop,pattern=regex,full.names=TRUE)
-
-  if(length(matches)!=1L) stop("Input ambiguous/missing: ",exact,
-
-                               "\nCandidates: ",paste(basename(matches),collapse=", "))
-
-  matches
-
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+proteome_file <- path.expand(Sys.getenv(
+  "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+))
+mapping_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "Proteome_対応表(2).xlsx")
+))
+for (p in c(proteome_file, mapping_file)) {
+  if (!file.exists(p)) stop("Missing input: ", p)
 }
-
-P <- file.path(desktop, "20230316_iN_batch_All_ys_Proteins_KM edited.xlsx")
-C <- file.path(desktop, "Proteome_対応表(2).xlsx")
-stopifnot(file.exists(P), file.exists(C))
-
-out <- file.path(desktop,"Proteome_UDCiN_HC_MCI_AD_11AD_AgeSexBatchAdjusted")
-
+P <- proteome_file
+C <- mapping_file
+out <- file.path(results_dir, "01_DEP_GO")
 dir.create(out,recursive=TRUE,showWarnings=FALSE)
 
 csv <- function(x,f) write.csv(as.data.frame(x),f,row.names=FALSE,na="")
@@ -131,97 +120,54 @@ meta <- data.frame(Sample=trim(md[["File Name"]]),
                    Batch=trim(md[["batch"]]))
 
 # Identify BOTH supplied abundance columns in the original metadata before
-
 # restricting the analysis to UDC-iNs.  The analysis itself remains iN-only.
-
 exclude_in <- "Abundances (Scaled): F3: 131C, Sample, 03_AD__iN, 2_iN, 3_AD"
-
 exclude_udc <- "Abundances (Scaled): F3: 127C, Sample, 3_AD_UDC, 1_UDC, 3_AD"
-
 requested_exclusions <- c(exclude_in, exclude_udc)
-
 if(anyDuplicated(meta$Sample)) stop("Duplicate File Name values in metadata.")
-
 excl_idx <- match(requested_exclusions, meta$Sample)
-
 if(anyNA(excl_idx)) stop("Cannot find exact excluded abundance headers in metadata: ",
-
                          paste(requested_exclusions[is.na(excl_idx)],collapse=" | "))
-
 excluded_both <- meta[excl_idx,,drop=FALSE]
-
 if(length(unique(excluded_both$Donor)) != 1L ||
-
    anyNA(excluded_both$Donor) || !nzchar(excluded_both$Donor[1]))
-
   stop("Excluded UDC and UDC-iN do not map to the same donor ID.")
-
 if(!setequal(excluded_both$Cell,c("UDC","iN")))
-
   stop("Expected exactly one UDC and one iN in the two excluded samples.")
-
 excluded_donor <- excluded_both$Donor[1]
 
 meta <- merge(meta,map,by="Sample",sort=FALSE)
-
 # Verify the UDC-iN sample is AD and the mapped donor age is 72 years.
-
 excl_in_map <- meta[meta$Sample==exclude_in,,drop=FALSE]
-
 if(nrow(excl_in_map)!=1L || excl_in_map$Dx!="AD" ||
-
    excl_in_map$Donor!=excluded_donor ||
-
    !is.finite(excl_in_map$Age) || excl_in_map$Age!=72)
-
   stop("Excluded UDC-iN must map to AD, age 72, and the same donor.")
-
 # If the UDC sample has a diagnosis/age mapping, validate it as well.
-
 excl_udc_map <- meta[meta$Sample==exclude_udc,,drop=FALSE]
-
 if(nrow(excl_udc_map)>1L ||
-
    (nrow(excl_udc_map)==1L &&
-
     (excl_udc_map$Dx!="AD" || excl_udc_map$Donor!=excluded_donor ||
-
      !is.finite(excl_udc_map$Age) || excl_udc_map$Age!=72)))
-
   stop("Excluded UDC metadata conflicts with AD, age 72, same donor.")
 
 # Explicitly exclude both matched samples from the metadata before analysis.
-
 meta <- meta[!(meta$Sample %in% requested_exclusions),,drop=FALSE]
-
 if(any(meta$Donor==excluded_donor))
-
   stop("Other samples from the excluded donor remain in the input metadata.")
 
 meta <- meta[meta$Cell == "iN" &
-
                !is.na(meta$Donor)&nzchar(meta$Donor)&
-
                !is.na(meta$Sex)&nzchar(meta$Sex)&
-
                !is.na(meta$Batch)&nzchar(meta$Batch),]
-
 if(anyDuplicated(meta$Sample)) stop("Duplicated sample names.")
-
 if(anyDuplicated(meta$Donor)) stop("Multiple UDC-iN samples per donor: independent-donor model requires one sample per donor. Inspect metadata.")
-
 if(sum(meta$Dx=="AD")!=11L)
-
   stop("Expected 11 AD UDC-iN donors after excluding the matched 72y donor; found ",sum(meta$Dx=="AD"))
-
 excluded_both$Dx <- "AD"
-
 excluded_both$Age <- 72
-
 csv(excluded_both,file.path(out,"Excluded_AD_UDC_and_UDCiN.csv"))
-
 message("Excluded 72y AD donor: ",excluded_donor,
-
         " (both UDC and UDC-iN; 11 AD UDC-iN donors remain)")
 
 meta <- meta[order(meta$Donor),]
@@ -365,7 +311,6 @@ csv(data.frame(Sample=meta$Sample,design,check.names=FALSE),
     file.path(out,"Design_Matrix.csv"))
 
 writeLines(c("Proteomics HC/MCI/AD, UDC-iN ONLY",
-
  "Matched 72y AD donor excluded (UDC F3:127C and UDC-iN F3:131C); remaining AD UDC-iN donors = 11.",
 
  "Diagnosis labels matched by text suffix (HC, MCIduetoAD, AD); check Included_Samples.csv.",
@@ -380,7 +325,7 @@ writeLines(c("Proteomics HC/MCI/AD, UDC-iN ONLY",
 
  "eBayes(trend=TRUE, robust=FALSE), BH FDR < 0.05; no fold-change cutoff.",
 
- "Direction is first-named diagnosis minus reference diagnosis: MCI-HC, AD-HC, AD-MCI.",
+ "Direction is SECOND diagnosis minus FIRST: MCI-HC, AD-HC, AD-MCI.",
 
  "GO BP ORA: UP and DOWN separate; universe = all mapped tested proteins.",
 
@@ -564,7 +509,7 @@ csv(do.call(rbind,summ),file.path(out,"Summary.csv"))
 
 writeLines(c(capture.output(sessionInfo()),paste("Proteomics file:",P),
 
-             paste("Diagnosis mapping:",C)),file.path(out,"SessionInfo.txt"))
+             paste("Diagnosis mapping:",C)),file.path(out,"R_SessionInfo.txt"))
 
 message("DONE: ",out)
 

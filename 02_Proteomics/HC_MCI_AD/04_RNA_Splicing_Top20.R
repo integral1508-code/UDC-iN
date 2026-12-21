@@ -1,10 +1,9 @@
-# Donor exclusion: The 72-year-old donor originally classified as AD was excluded from the analyses because the updated clinical diagnosis indicated that the donor did not have AD. Both matched UDC and UDC-iN samples from this donor were excluded, leaving 11 AD UDC-iN donors.
-
 # ============================================================================
 
 # UDC-iN: AD vs HC leading-edge RNA splicing Top 20 -> adjusted 3-group expression
 
-# No rerun of GSEA or limma; MCI does not influence selection.
+# No rerun of GSEA or differential testing; MCI does not influence selection.
+# A linear model is fitted for adjusted expression plots only.
 
 # ============================================================================
 
@@ -18,76 +17,44 @@ for (p in c('clusterProfiler','org.Hs.eg.db')) if (!requireNamespace(p,quietly=T
 
 library(dplyr)
 
-D <- path.expand(Sys.getenv("PROTEOME_DATA_DIR", unset = "~/Desktop"))
-
-if (!dir.exists(D)) stop('Desktop not found')
-
-# Optional: specify exact input paths here; leave NA to find newest matching Desktop file.
-
-proteome_file <- file.path(D, "20230316_iN_batch_All_ys_Proteins_KM edited.xlsx")
-
-mapping_file <- file.path(D, "Proteome_対応表(2).xlsx")
-
-ranking_file <- NA_character_
-
-gsea_file <- NA_character_
-
-find_input <- function(explicit,pattern,label) {
-
-  if (!is.na(explicit)) {if (!file.exists(explicit)) stop(label,' missing: ',explicit); return(explicit)}
-
-  folders <- c(D,list.dirs(D,recursive=FALSE,full.names=TRUE))
-
-  hits <- unique(unlist(lapply(folders,function(z) list.files(z,pattern=pattern,full.names=TRUE,ignore.case=TRUE))))
-
-  if (!length(hits)) stop('Cannot locate ',label,' on Desktop. Set its path above.')
-
-  hits <- hits[order(file.info(hits)$mtime,decreasing=TRUE)]
-
-  message(label,': ',hits[1]); hits[1]
-
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+proteome_file <- path.expand(Sys.getenv(
+  "PROTEOME_FILE", unset = file.path(input_dir, "20230316_iN_batch_All_ys_Proteins_KM edited(4).xlsx")
+))
+mapping_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "Proteome_対応表(2).xlsx")
+))
+for (p in c(proteome_file, mapping_file)) {
+  if (!file.exists(p)) stop("Missing input: ", p)
 }
-
-P <- find_input(proteome_file,'^20230316.*Proteins.*edited.*\\.xlsx$','Proteome')
-
-C <- find_input(mapping_file,'^Proteome_対応表.*\\.xlsx$','Diagnosis mapping')
-
-ad11_dir <- file.path(D,'UDCiN_GO_BP_GSEA_MeanT_WithBatch_GlobalBH3Contrasts_nPerm10000_AD11')
-
-if (!dir.exists(ad11_dir)) stop('AD11 GSEA output folder missing: ',ad11_dir)
-
-R <- if (!is.na(ranking_file)) ranking_file else file.path(ad11_dir,'05_Ranked_Genes_MeanT_AD_vs_HC.csv')
-
-if (!file.exists(R)) stop('AD11 ranking CSV missing: ',R)
-
-G <- if (!is.na(gsea_file)) gsea_file else file.path(ad11_dir,'07_GSEA_GO_BP_AD_vs_HC_FDR005.csv')
-
-if (!file.exists(G)) stop('AD11 GSEA CSV missing: ',G)
-
-O <- file.path(D,'UDCiN_ADvsHC_Splicing_7GO_LeadingEdge_Top20_AD11')
-
+P <- proteome_file
+C <- mapping_file
+ad11_dir <- file.path(results_dir, "02_GSEA_GO")
+if (!dir.exists(ad11_dir)) stop("Run 02_GSEA_GO.R first. Missing folder: ", ad11_dir)
+R <- path.expand(Sys.getenv("RANKING_FILE", unset = file.path(ad11_dir, "05_Ranked_Genes_MeanT_AD_vs_HC.csv")))
+G <- path.expand(Sys.getenv("GSEA_FILE", unset = file.path(ad11_dir, "07_GSEA_GO_BP_AD_vs_HC_FDR005.csv")))
+if (!file.exists(R)) stop("Missing ranking CSV: ", R)
+if (!file.exists(G)) stop("Missing GSEA CSV: ", G)
+O <- file.path(results_dir, "04_RNA_Splicing_Top20")
 dir.create(O,recursive=TRUE,showWarnings=FALSE)
 
 W <- function(x,f) readr::write_csv(as.data.frame(x),file.path(O,f),na='')
 
 clean <- function(x) trimws(as.character(x))
 
+
+
 # 1. AD vs HC leading-edge UNION for the seven significant negative GO terms
 
 terms <- c(
-
  'RNA splicing, via transesterification reactions with bulged adenosine as nucleophile',
-
  'mRNA splicing, via spliceosome',
-
  'RNA splicing, via transesterification reactions',
-
  'mRNA processing',
-
  'RNA splicing',
-
  'regulation of mRNA splicing, via spliceosome',
-
  'regulation of mRNA processing')
 
 go <- readr::read_csv(G,show_col_types=FALSE)
@@ -124,6 +91,8 @@ edge_union <- edges %>% dplyr::group_by(ENTREZID) %>%
 
 W(edge_union,'03_LeadingEdge_Union.csv')
 
+
+
 # 2. Top 20 = most NEGATIVE AD vs HC GSEA RankScore, not top 20 by FDR.
 
 r <- readr::read_csv(R,show_col_types=FALSE)
@@ -151,6 +120,8 @@ top$Top20_Rank <- seq_len(nrow(top))
 top <- top[,c('Top20_Rank','ENTREZID','GeneSymbols','RankScore','ProteinRows','N_GO_Terms','GO_IDs')]
 
 W(top,'05_Selected_Top20.csv')
+
+
 
 # 3. Match iN donor metadata and diagnosis exactly as original GSEA code.
 
@@ -187,36 +158,22 @@ if (anyDuplicated(meta$Sample)) stop('Duplicate metadata sample')
 meta <- merge(meta,cl,by='Sample',sort=FALSE)
 
 # Exclude BOTH samples of the same 72-year-old AD donor before iN selection.
-
 exclude_names <- c(
-
   UDCiN='Abundances (Scaled): F3: 131C, Sample, 03_AD__iN, 2_iN, 3_AD',
-
   UDC='Abundances (Scaled): F3: 127C, Sample, 3_AD_UDC, 1_UDC, 3_AD'
-
 )
-
 excluded_records <- meta[match(unname(exclude_names),meta$Sample),,drop=FALSE]
-
 if (nrow(excluded_records)!=2L || anyNA(excluded_records$Sample) ||
-
     !identical(as.character(excluded_records$Sample),unname(exclude_names)))
-
   stop('The two specified AD samples were not uniquely found in metadata.')
-
 if (any(excluded_records$Dx!='AD') ||
-
     any(!is.finite(excluded_records$Age) | excluded_records$Age!=72) ||
-
     length(unique(excluded_records$Donor))!=1L ||
-
     !identical(as.character(excluded_records$CellType),c('iN','UDC')))
-
   stop('Excluded samples are not a matched AD 72y UDC-iN/UDC donor pair.')
-
 W(excluded_records,'00_Excluded_AD_72y_UDC_and_UDCiN.csv')
-
 meta <- meta[!(meta$Sample %in% unname(exclude_names)),,drop=FALSE]
+
 
 meta <- meta[meta$CellType=='iN' & is.finite(meta$Age) &
 
@@ -229,12 +186,13 @@ meta$Dx <- factor(meta$Dx,levels=c('HC','MCI','AD'))
 if (anyDuplicated(meta$Donor)) stop('Repeated donor')
 
 if (any(table(meta$Dx)<2)) stop('Insufficient donors')
-
 if (sum(meta$Dx=='AD')!=11L) stop('Expected 11 AD iN donors after exclusion; got ',sum(meta$Dx=='AD'))
 
 W(meta,'06_Selected_iN_Metadata.csv')
 
 print(table(meta$Dx))
+
+
 
 # 4. Original measured TMT intensities; same complete-case filter as GSEA.
 
@@ -286,6 +244,8 @@ if (!all(top$ENTREZID %in% entries$ENTREZID)) stop('Top20 not all mapped to orig
 
 W(entries,'07_Top20_Original_Protein_Entries.csv')
 
+
+
 # Mean of measured log2 protein entries per gene/donor, consistent with
 
 # multiple-protein-per-gene aggregation in the ranking (but NOT a t-test).
@@ -320,6 +280,8 @@ centered <- groups %>% dplyr::group_by(ENTREZID) %>%
 
 W(centered,'10_Top20_Raw_Group_Means_Centered.csv')
 
+
+
 # 5. Covariate adjustment: Dx retained; Age, Sex, Batch adjusted.
 
 # Reference = overall mean age and empirical pooled sex/batch distribution.
@@ -337,6 +299,8 @@ W(centered,'10_Top20_Raw_Group_Means_Centered.csv')
 if (!requireNamespace('limma',quietly=TRUE))
 
   BiocManager::install('limma',ask=FALSE,update=FALSE)
+
+
 
 meta <- meta[match(unique(donor$Sample),meta$Sample),,drop=FALSE]
 
@@ -364,6 +328,8 @@ if (qr(mm)$rank<ncol(mm))
 
 if (nrow(mm)<=ncol(mm)) stop('No residual degrees of freedom for adjusted model.')
 
+
+
 # Matrix of gene-level donor values in EXACT metadata sample order.
 
 mat <- matrix(NA_real_,nrow=nrow(top),ncol=nrow(meta),
@@ -376,6 +342,8 @@ for (k in seq_len(nrow(donor)))
 
 if (any(!is.finite(mat))) stop('Incomplete gene-by-sample abundance matrix.')
 
+
+
 # Each row: gene. Columns: donors. Same design as original GSEA limma.
 
 fit <- limma::lmFit(mat,mm)
@@ -385,6 +353,8 @@ fit <- limma::lmFit(mat,mm)
 # the original AD-vs-HC ranking is unchanged. CIs use unmoderated OLS
 
 # residual variance (no empirical-Bayes moderation) for interpretability.
+
+
 
 # Model matrix evaluated with Dx set to each diagnosis, while the
 
@@ -405,6 +375,8 @@ names(refX) <- levels(meta$Dx)
 refX <- do.call(rbind,refX)
 
 if (!identical(colnames(refX),colnames(mm))) stop('Model matrix mismatch.')
+
+
 
 # Covariate contribution excludes the 3 diagnosis indicator columns.
 
@@ -430,6 +402,8 @@ adj_mat <- mat - nuisance + mean_nuisance
 
 rownames(adj_mat) <- rownames(mat); colnames(adj_mat) <- colnames(mat)
 
+
+
 # Estimated marginal means (EMMs) only; no confidence intervals.
 
 stat_rows <- lapply(seq_len(nrow(top)), function(i) {
@@ -454,6 +428,8 @@ stat_rows <- lapply(seq_len(nrow(top)), function(i) {
 
 adj_groups <- dplyr::bind_rows(stat_rows)
 
+
+
 adj_donor <- donor
 
 adj_donor$AdjustedLog2Abundance <- mapply(function(id,sample)
@@ -463,6 +439,8 @@ adj_donor$AdjustedLog2Abundance <- mapply(function(id,sample)
 adj_donor$Dx <- factor(adj_donor$Dx,levels=c('HC','MCI','AD'))
 
 adj_groups$Dx <- factor(adj_groups$Dx,levels=c('HC','MCI','AD'))
+
+
 
 # Sanity check: mean of adjusted dots equals fitted EMM for each group.
 
@@ -478,11 +456,15 @@ if (max(abs(check$MeanAdjustedDots-check$AdjustedMean))>1e-7)
 
   stop('Adjusted donor means do not match model EMMs. Aborting.')
 
+
+
 W(adj_donor,'11_Top20_Donor_AgeSexBatch_Adjusted.csv')
 
 W(adj_groups,'12_Top20_EMM_AgeSexBatch_MeansOnly.csv')
 
 W(check,'13_Adjustment_Verification.csv')
+
+
 
 # 6. Figure A: adjusted donor dots and RED HORIZONTAL MEAN LINES (NO CI).
 
@@ -527,6 +509,8 @@ ggplot2::ggsave(file.path(O,'FigureA_Top20_AdjustedDonors_EMM_RedMeanLines.png')
 ggplot2::ggsave(file.path(O,'FigureA_Top20_AdjustedDonors_EMM_RedMeanLines.pdf'),
 
                pA,width=12.5,height=13,bg='white')
+
+
 
 # 7. Figure B: covariate-adjusted group EMMs, centered per gene.
 
@@ -574,6 +558,8 @@ ggplot2::ggsave(file.path(O,'FigureB_Top20_AdjustedGroupMean_DotMatrix_MeanOnly.
 
                pB,width=8.5,height=9,bg='white')
 
+
+
 writeLines(c(
 
  'Top20 selection: AD vs HC leading-edge union of seven RNA-splicing GO terms;',
@@ -602,10 +588,10 @@ writeLines(c(
 
  file.path(O,'Analysis_Settings_Adjusted_RedMeanLines.txt'))
 
-capture.output(sessionInfo(),file=file.path(O,'SessionInfo_Adjusted_RedMeanLines.txt'))
+capture.output(sessionInfo(),file=file.path(O,'R_SessionInfo.txt'))
 
 print(top)
 
-print(pA);print(pB)
+if (interactive()) {print(pA);print(pB)}
 
 message('DONE: ',O)
