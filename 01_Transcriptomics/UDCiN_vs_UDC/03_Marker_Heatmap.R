@@ -1,10 +1,9 @@
 # =====================================================================
-# UDC-iN vs UDC | HC paired donors | Publication-ready marker heatmap
-# Ten curated markers,
+# UDC vs UDC-iN | HC paired donors | Publication-ready marker heatmap
+# FINAL (paired metadata fix): 10 curated markers, strong colors, full labels,
 # paired design validation, TMM log2CPM, UNCLIPPED row Z-score export.
 # Paired differential-expression QC via limma-voom
 # =====================================================================
-
 # --- Packages --------------------------------------------------------
 if (!requireNamespace("BiocManager", quietly=TRUE))
   install.packages("BiocManager", repos="https://cloud.r-project.org")
@@ -18,15 +17,16 @@ library(readxl)
 library(edgeR)
 library(limma)
 library(pheatmap)
-
 # --- Files and plot options ------------------------------------------
-input_dir <- Sys.getenv("UDC_INPUT_DIR", unset = "data")
-output_dir <- Sys.getenv("UDC_OUTPUT_DIR", unset = "results")
-count_file <- file.path(input_dir,"RNAseq_gene_count_matrix_22samples_GEO.csv")
-meta_file  <- file.path(input_dir,"RNA-seq_Donor information.xlsx")
-outdir <- file.path(output_dir,"UDCiN_vs_UDC_MainFigure_10Markers")
+# Run from this analysis directory, or set absolute paths via environment variables.
+input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
+output_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
+count_file <- file.path(input_dir, "RNAseq_gene_count_matrix_22samples_GEO.csv")
+meta_file <- path.expand(Sys.getenv(
+  "METADATA_FILE", unset = file.path(input_dir, "RNA-seq_Donor information.xlsx")
+))
+outdir <- file.path(output_dir, "03_Marker_Heatmap")
 dir.create(outdir,recursive=TRUE,showWarnings=FALSE)
-
 # Fixed, biologically curated marker list. Do NOT re-select genes based
 # on the resulting heatmap or differential-expression P values.
 markers <- list(
@@ -38,7 +38,6 @@ markers <- list(
 genes <- unlist(markers,use.names=FALSE)
 stopifnot(length(genes)==10L,!anyDuplicated(genes))
 color_limit <- 1.5   # display only: values outside +/-1.5 are saturated
-
 # --- Metadata: exactly matched UDC / UDC-iN pairs -------------------
 if (!file.exists(count_file)) stop("Missing: ",count_file)
 if (!file.exists(meta_file)) stop("Missing: ",meta_file)
@@ -46,7 +45,6 @@ meta <- as.data.frame(readxl::read_excel(meta_file))
 required <- c("FASTQ name","Donor ID","Age","Condition","Cell type")
 if (!all(required %in% names(meta)))
   stop("Metadata missing: ",paste(setdiff(required,names(meta)),collapse=", "))
-
 meta <- meta[!is.na(meta[["FASTQ name"]]) &
                meta[["Condition"]]=="HC" &
                meta[["Cell type"]] %in% c("UDC","UDC-iN"),,drop=FALSE]
@@ -56,7 +54,6 @@ meta$AgeNum <- suppressWarnings(as.numeric(meta[["Age"]]))
 if (anyNA(meta$Sample) || anyNA(meta$Donor) ||
     anyNA(meta$AgeNum) || anyDuplicated(meta$Sample))
   stop("Invalid sample/donor/age metadata")
-
 pairtab <- table(meta$Donor,meta[["Cell type"]])
 if (!all(c("UDC","UDC-iN") %in% colnames(pairtab)))
   stop("UDC or UDC-iN absent from metadata")
@@ -93,7 +90,6 @@ if (length(donors)!=11L)
 labels <- paste0("HC. ",format(meta$AgeNum,trim=TRUE,scientific=FALSE),"y")
 meta$HeatmapLabel <- labels
 meta$PlotOrder <- seq_len(nrow(meta))
-
 # --- Count matrix / TMM normalization --------------------------------
 raw <- read.csv(count_file,check.names=FALSE,stringsAsFactors=FALSE)
 if (!("Gene" %in% names(raw))) stop("Missing Gene column")
@@ -108,17 +104,14 @@ rownames(counts) <- raw$Gene
 if (anyNA(counts) || any(!is.finite(counts)) ||
     any(counts<0) || any(abs(counts-round(counts))>1e-6))
   stop("Expected finite, nonnegative integer raw counts")
-
 missing_genes <- setdiff(genes,rownames(counts))
 if (length(missing_genes))
   stop("Missing marker genes: ",paste(missing_genes,collapse=", "))
-
 # TMM estimated using ALL genes; not just the selected markers.
 y <- edgeR::DGEList(counts=counts)
 y <- edgeR::calcNormFactors(y,method="TMM")
 logcpm <- edgeR::cpm(y,log=TRUE,prior.count=2)
 expr <- logcpm[genes,,drop=FALSE]
-
 # Raw row-wise Z scores; NEVER clip values in the exported matrix.
 z <- t(scale(t(expr)))
 bad <- !is.finite(rowSums(z))
@@ -126,7 +119,6 @@ if (any(bad)) {
   warning("Constant-expression markers: ",paste(rownames(z)[bad],collapse=", "))
   z[bad,] <- 0
 }
-
 # Low expression is important to flag, even if Z-score colors look strong.
 cpm_linear <- edgeR::cpm(y,log=FALSE)
 qc <- data.frame(
@@ -146,14 +138,12 @@ qc$Low_expression_both_groups <- qc$Mean_CPM_UDC<1 & qc$Mean_CPM_UDCiN<1
 if (any(qc$Low_expression_both_groups))
   warning("Markers with mean CPM <1 in BOTH groups: ",
           paste(qc$Gene[qc$Low_expression_both_groups],collapse=", "))
-
 write.csv(meta,file.path(outdir,"Sample_Metadata_Paired.csv"),row.names=FALSE)
 write.csv(data.frame(Gene=genes,expr,check.names=FALSE),
           file.path(outdir,"Marker_TMM_log2CPM.csv"),row.names=FALSE)
 write.csv(data.frame(Gene=genes,z,check.names=FALSE),
           file.path(outdir,"Marker_RowZscore_UNCLIPPED.csv"),row.names=FALSE)
 write.csv(qc,file.path(outdir,"Marker_Expression_QC.csv"),row.names=FALSE)
-
 # --- OPTIONAL statistical check: paired limma-voom across ALL genes --
 # FDR is calculated across all tested genes, NOT just selected markers.
 # These results are supplemental QC; the heatmap itself does not imply
@@ -176,7 +166,6 @@ write.csv(de,file.path(outdir,"Paired_limma_voom_AllGenes.csv"),row.names=FALSE)
 de_marker <- de[match(genes,de$Gene),,drop=FALSE]
 de_marker <- cbind(Gene=genes,de_marker[,setdiff(names(de_marker),"Gene"),drop=FALSE])
 write.csv(de_marker,file.path(outdir,"Paired_limma_voom_MarkerStats.csv"),row.names=FALSE)
-
 # --- Plot annotations -----------------------------------------------
 ann_col <- data.frame("Cell type"=cell_type,check.names=FALSE)
 rownames(ann_col) <- sample_order
@@ -190,14 +179,12 @@ ann_colors <- list(
              "Proliferation"="#A27B9E","Neuronal"="#648BB4")
 )
 row_gaps <- head(cumsum(lengths(markers)),-1L)
-
 # Diverging palette: dark blue -> white -> dark red.
 heat_colors <- grDevices::colorRampPalette(
   c("#174A8B","#4385BE","#D7E5F2","#FFFFFF",
     "#F3D7D3","#DA7368","#A5232C")
 )(201)
 heat_breaks <- seq(-color_limit,color_limit,length.out=202)
-
 make_hm <- function(matrix_data,colors,breaks,title,legend_breaks,legend_labels) {
   pheatmap::pheatmap(
     matrix_data,
@@ -216,7 +203,6 @@ make_hm <- function(matrix_data,colors,breaks,title,legend_breaks,legend_labels)
     main=title,silent=TRUE
   )
 }
-
 # Wider device and an explicit outer margin avoid clipping first/last labels.
 save_hm <- function(hm,stem,width=15.8,height=9.5) {
   pdf_file <- file.path(outdir,paste0(stem,".pdf"))
@@ -239,13 +225,11 @@ save_hm <- function(hm,stem,width=15.8,height=9.5) {
   grDevices::dev.off()
   message("Saved: ",pdf_file," | ",png_file)
 }
-
 main_hm <- make_hm(
-  z,heat_colors,heat_breaks,"UDC-iN vs UDC",
+  z,heat_colors,heat_breaks,"UDC vs UDC-iN",
   c(-1.5,-1,0,1,1.5),c("-1.5","-1","0","1","1.5")
 )
 save_hm(main_hm,"MainFigure_10Markers_RowZscore")
-
 # Absolute-expression companion (not row-scaled).
 range_expr <- range(expr,finite=TRUE)
 if (diff(range_expr)==0) range_expr <- range_expr+c(-0.5,0.5)
@@ -256,11 +240,10 @@ abs_breaks <- seq(range_expr[1],range_expr[2],length.out=202)
 ticks <- pretty(range_expr,n=5)
 ticks <- ticks[ticks>=range_expr[1] & ticks<=range_expr[2]]
 abs_hm <- make_hm(
-  expr,abs_colors,abs_breaks,"UDC-iN vs UDC | log2 CPM",
+  expr,abs_colors,abs_breaks,"UDC vs UDC-iN | log2 CPM",
   ticks,format(ticks,trim=TRUE)
 )
 save_hm(abs_hm,"Supplement_10Markers_log2CPM")
-
 cat("\nDONE:",length(donors),"paired HC donors,",
     length(genes),"markers.\nOutput:",outdir,"\n")
 cat("Note: row Z-score colors saturate at +/-",color_limit,
@@ -268,4 +251,5 @@ cat("Note: row Z-score colors saturate at +/-",color_limit,
 cat("Important: selected markers are illustrative; check paired DE",
     " statistics and expression QC before interpreting.\n")
 
+# Record runtime versions for reproducibility.
 capture.output(sessionInfo(), file = file.path(outdir, "R_SessionInfo.txt"))
