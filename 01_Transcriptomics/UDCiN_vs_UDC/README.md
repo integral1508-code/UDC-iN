@@ -51,5 +51,3 @@ Positive log2 fold changes indicate higher expression in UDC-iNs. The PCA group-
 ## Reproducibility notes
 
 The scripts have been adapted from the original analysis code for public distribution, with the aim of preserving the original analytical procedures, statistical settings, and plotting parameters. Local desktop paths and automatic macOS opening commands were replaced with portable paths and batch-friendly execution. Empty GO results are handled without failing the significance filter, and session information is recorded for all analyses.
-
-The original analyses were performed using the source datasets; however, the scripts have not been rerun in their current, generalized form.
