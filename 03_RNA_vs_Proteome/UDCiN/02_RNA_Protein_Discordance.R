@@ -11,8 +11,8 @@ set.seed(123)
 # Run from this analysis directory, or override paths via environment variables.
 input_dir <- path.expand(Sys.getenv("INPUT_DIR", unset = "data"))
 results_dir <- path.expand(Sys.getenv("OUTPUT_DIR", unset = "results"))
-counts_path <- path.expand(Sys.getenv("COUNT_FILE", unset = file.path(input_dir, "RNAseq_gene_count_matrix_22samples_GEO(1).csv")))
-meta_path <- path.expand(Sys.getenv("METADATA_FILE", unset = file.path(input_dir, "RNA-seq_Donor information(6).xlsx")))
+counts_path <- path.expand(Sys.getenv("COUNT_FILE", unset = file.path(input_dir, "RNAseq_gene_count_matrix_22samples_GEO.csv")))
+meta_path <- path.expand(Sys.getenv("METADATA_FILE", unset = file.path(input_dir, "RNA-seq_Donor information.xlsx")))
 for (f in c(counts_path, meta_path)) if (!file.exists(f)) stop("Missing input: ", f)
 # By default, use the sibling 02_Proteomics directory in the repository.
 root <- path.expand(Sys.getenv(
