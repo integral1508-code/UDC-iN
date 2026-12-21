@@ -51,5 +51,3 @@ Positive log2 fold changes indicate higher abundance in the older age group. Pos
 ## Reproducibility notes
 
 The scripts have been adapted from the original analysis code for public distribution, with the aim of preserving the original analytical procedures, statistical settings, and plotting parameters. Local desktop paths and automatic macOS opening commands, where present, were replaced with portable paths and batch-friendly execution. Session information is recorded for all analyses. Use the original input datasets and annotation package versions to reproduce the reported results.
-
-The original analyses were performed using the source datasets; however, the scripts have not been rerun in their current, generalized form.
