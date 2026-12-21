@@ -7,6 +7,7 @@ This repository contains custom computational analysis code used in our study of
 ## Analyses
 - Transcriptomic analysis
 - Proteomic analysis
+- RNA–protein discordance analysis
 - Statistical analysis and data visualization
 
 ## Data availability
