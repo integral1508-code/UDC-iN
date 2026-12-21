@@ -1,6 +1,6 @@
 # UDC-iN vs UDC proteomic analyses
 
-This directory contains R scripts for comparing directly induced neurons (UDC-iNs) with parental urine-derived cells (UDCs). The analysis uses 18 samples from nine paired healthy control (HC) donors, excluding the YoungControl group.
+This directory contains R scripts for comparing directly induced neurons (UDC-iNs) with parental urine-derived cells (UDCs). The analysis uses 18 samples from nine paired healthy control (HC) donors, excluding the YoungControl group, which comprised a single donor who was substantially younger than the other HC donors.
 
 ## Requirements
 
