@@ -19,17 +19,18 @@ ensure_dir(root)
 write_csv <- function(x,name){ensure_dir(root);utils::write.csv(x,file.path(root,name),row.names=FALSE,na='')}
 write_text <- function(x,name){ensure_dir(root);writeLines(x,file.path(root,name))}
 fdr_cutoff <- .05; go_fdr_cutoff <- .05; min_count <- 10L; min_samples <- 3L; top_n <- 10L; label_n <- 8L
-shared <- c('Control-1','Control-4','Control-5','Control-8','EK-0062','EK-0124','TMGH-6','TMGH-32','EK-0166','EK-0029')
+shared <- c('HC_1','HC_3','HC_4','HC_6','HC_12','HC_13','HC_16','HC_17','HC_14','HC_11')
 m0 <- as.data.frame(readxl::read_excel(meta_path))
 required <- c('FASTQ name','Donor ID','Sex','Age','Condition','Cell type','Batch')
 if(!all(required %in% names(m0))) stop('Missing metadata columns')
 meta_original <- m0 %>% dplyr::transmute(Sample=trimws(as.character(`FASTQ name`)),Donor=trimws(as.character(`Donor ID`)),Sex=trimws(as.character(Sex)),Age=as.numeric(Age),Dx=trimws(as.character(Condition)),CellType=trimws(as.character(`Cell type`)),Batch=trimws(as.character(Batch))) %>% dplyr::filter(Dx=='HC',Donor %in% shared,CellType=='UDC-iN') %>% dplyr::arrange(Age,Donor)
 stopifnot(nrow(meta_original)==10L,base::setequal(meta_original$Donor,shared),!anyNA(meta_original),all(nzchar(meta_original$Batch)),length(unique(meta_original$Batch))==1L)
 meta_original$Source <- 'Original'
-extra <- data.frame(Sample=c('UDCiN_C9_1','UDCiN_C16_1','UDCiN_C22_1','UDCiN_C23_1','C3_1'),Donor=c('C9','C16','C22','C23','C3_1'),Sex=c('Male','Female','Male','Male','Female'),Age=c(18,28,19,20,12),Dx='HC',CellType='UDC-iN',Batch=c('1','1','1','1','Unknown'),Source=c(rep('Additional',4),'counts_full_FASTQ'))
+# Additional samples use study-specific sample IDs; count-matrix headers must match exactly.
+extra <- data.frame(Sample=c('UDCiN_HC_7_1','UDCiN_HC_8_1','UDCiN_HC_9_1','UDCiN_HC_10_1','HC_2_1'),Donor=c('HC_7','HC_8','HC_9','HC_10','HC_2'),Sex=c('Male','Female','Male','Male','Female'),Age=c(18,28,19,20,12),Dx='HC',CellType='UDC-iN',Batch=c('1','1','1','1','Unknown'),Source=c(rep('Additional',4),'counts_full_FASTQ'))
 meta <- rbind(meta_original,extra) %>% dplyr::arrange(Age,Donor)
 rownames(meta)<-NULL
-stopifnot(nrow(meta)==15L,!anyDuplicated(meta$Donor),!anyDuplicated(meta$Sample),all(meta$Dx=='HC'),all(meta$CellType=='UDC-iN'),!'Control-6' %in% meta$Donor,!anyNA(meta),all(is.finite(meta$Age)),all(meta$Sex %in% c('Female','Male')))
+stopifnot(nrow(meta)==15L,!anyDuplicated(meta$Donor),!anyDuplicated(meta$Sample),all(meta$Dx=='HC'),all(meta$CellType=='UDC-iN'),!'HC_5' %in% meta$Donor,!anyNA(meta),all(is.finite(meta$Age)),all(meta$Sex %in% c('Female','Male')))
 meta$Sex <- factor(meta$Sex,levels=c('Female','Male'))
 stopifnot(length(unique(meta$Sex))==2L)
 meta$Age10 <- (meta$Age-mean(meta$Age))/10
@@ -112,7 +113,7 @@ for(direction in c('UP','DOWN')){
 write_csv(dplyr::bind_rows(go_summary),'GO_Analysis_Summary.csv')
 summary_df <- data.frame(Contrast='UDCiN_Age',N_Donors=nrow(meta),N_Samples=ncol(mat),Age_Min=min(meta$Age),Age_Max=max(meta$Age),Age_Mean=mean(meta$Age),Genes_Before_Filtering=nrow(mat),Genes_After_Filtering=sum(keep),Genes_Excluded=sum(!keep),Genes_With_Valid_Adjusted_P=sum(is.finite(res$adj.P.Val)),UP=nrow(deg_up),DOWN=nrow(deg_down),FDR005=nrow(deg_all),GO_Background_Genes=length(universe),GO_UP_Significant=go_summary[['UP']]$GO_Significant,GO_DOWN_Significant=go_summary[['DOWN']]$GO_Significant)
 write_csv(summary_df,'Analysis_Summary.csv')
-write_text(c(paste('Count matrix:',counts_path),paste('Metadata:',meta_path),'HC15 UDC-iN; Control-6 excluded; C9/C16/C22/C23/C3_1 included','Raw count >=10 in >=3 samples; no filterByExpr','TMM after filtering; voom; limma; ~ Age10 + Sex','Age10 centered per decade; eBayes trend=FALSE robust=FALSE','No batch adjustment; possible age/source confounding; no duplicateCorrelation','BH adjusted P <0.05; no absolute logFC cutoff','GO BP ORA; SYMBOL to ENTREZID first; tested mapped universe; UP/DOWN separately; minimum 5 input genes; minGSSize=10; maxGSSize=500; pvalueCutoff=1; qvalueCutoff=1; BH adjusted P <0.05; CSV only','Volcano: black labels near points; top 8 per direction; PNG 600 dpi and PDF; seed=123'),'Analysis_Settings.txt')
+write_text(c(paste('Count matrix:',counts_path),paste('Metadata:',meta_path),'HC15 UDC-iN; prespecified 15 HC donors included','Raw count >=10 in >=3 samples; no filterByExpr','TMM after filtering; voom; limma; ~ Age10 + Sex','Age10 centered per decade; eBayes trend=FALSE robust=FALSE','No batch adjustment; possible age/source confounding; no duplicateCorrelation','BH adjusted P <0.05; no absolute logFC cutoff','GO BP ORA; SYMBOL to ENTREZID first; tested mapped universe; UP/DOWN separately; minimum 5 input genes; minGSSize=10; maxGSSize=500; pvalueCutoff=1; qvalueCutoff=1; BH adjusted P <0.05; CSV only','Volcano: black labels near points; top 8 per direction; PNG 600 dpi and PDF; seed=123'),'Analysis_Settings.txt')
 write_text(capture.output(sessionInfo()),'R_SessionInfo.txt')
 expected <- c('HC_Included_Samples.csv','Design_Matrix.csv','Filtering_Summary.csv','Gene_Filtering_Status.csv','TMM_Normalization_Factors.csv','Gene_Annotation.csv','All_Genes.csv','UP_Genes.csv','DOWN_Genes.csv','All_Significant_Genes.csv','Volcano_Labeled_Genes.csv','Volcano_UDCiN_Age.png','Volcano_UDCiN_Age.pdf','GO_Background_Universe.csv',paste0('GO_BP_',rep(c('UP','DOWN'),each=3),'_',rep(c('All','Significant','Top10'),2),'.csv'),'GO_Analysis_Summary.csv','Analysis_Summary.csv','Analysis_Settings.txt','R_SessionInfo.txt')
 check <- data.frame(File=expected,Exists=file.exists(file.path(root,expected)))
