@@ -223,21 +223,24 @@ ggsave(file.path(output,'Figure_1_Age_Regression_UDCiN_Left_UDC_Right.pdf'),p1,w
 # Each tile represents ONE donor. Tile widths adapt to local age spacing;
 # two panels share age scale and a single z-score color scale.
 # ---------------------------------------------------------------------------
-ages <- sort(unique(points$Age))
-if(anyDuplicated(ages)) {
-  # Multiple donors of the same age: position them with a tiny fixed offset
+donor_ages <- unique(points[,c('Donor','Age')])
+ages <- sort(unique(donor_ages$Age))
+if(anyDuplicated(donor_ages$Age) > 0L) {
+  # Multiple donors of the same age: use small deterministic offsets
   # solely for display, without changing age in the model or source CSV.
-  donor_ages <- unique(points[,c('Donor','Age')]); donor_ages <- donor_ages[order(donor_ages$Age,donor_ages$Donor),]
+  donor_ages <- donor_ages[order(donor_ages$Age,donor_ages$Donor),]
   donor_ages$PlotAge <- donor_ages$Age
-  for(a in unique(donor_ages$Age)) {
+  offset <- if(length(ages)>1L) min(.2,min(diff(ages))/4) else .2
+  for(a in ages) {
     ii <- which(donor_ages$Age==a)
-    if(length(ii)>1) donor_ages$PlotAge[ii] <- a+seq(-.2,.2,length.out=length(ii))
+    if(length(ii)>1) donor_ages$PlotAge[ii] <- a+seq(-offset,offset,length.out=length(ii))
   }
   points <- dplyr::left_join(points,donor_ages[,c('Donor','PlotAge')],by='Donor')
 } else points$PlotAge <- points$Age
-# Use a constant, non-overlapping tile width in years, and label real ages.
+# Use a constant tile width smaller than the minimum displayed age spacing.
+# Do not impose a minimum width that would overlap closely spaced donors.
 distances <- diff(sort(unique(points$PlotAge)))
-tile_width <- if(length(distances)) min(5,max(.5,min(distances)*.75)) else 2
+tile_width <- if(length(distances)) min(5,min(distances)*.75) else 2
 points$Gene <- factor(points$Gene,levels=rev(panel[panel %in% selected$Gene]))
 lim <- max(1.5,as.numeric(stats::quantile(abs(points$Z),.98,na.rm=TRUE)))
 # Independent panel plots with separate headers and a clear central divider.

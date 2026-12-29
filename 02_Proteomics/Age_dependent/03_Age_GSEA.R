@@ -180,10 +180,10 @@ find_workbook <- function() {
 # ============================================================
 # 6. Load original workbook annotation
 #
-# ProteinID = original worksheet row number
-# BEFORE nonempty-Accession filtering.
+# ProteinID = row number AFTER nonempty-Accession filtering,
+# matching 01_Age_DEP_GO.R.
 #
-# Never renumber rows after filtering.
+# Never renumber rows after any subsequent filtering.
 # ============================================================
 
 load_workbook_annotation <- function() {
@@ -221,14 +221,19 @@ load_workbook_annotation <- function() {
     )
   }
 
+  # Apply the same initial Accession filter as 01_Age_DEP_GO.R
+  # before assigning ProteinID, preserving worksheet row order.
+  accession <- trimws(as.character(raw[["Accession"]]))
+  valid <- !is.na(accession) & nzchar(accession)
+  raw <- raw[valid, , drop = FALSE]
+  accession <- accession[valid]
+
   data.frame(
     ProteinID = as.character(seq_len(nrow(raw))),
     GeneSymbol = trimws(
       as.character(raw[["Gene Symbol"]])
     ),
-    WorkbookAccession = trimws(
-      as.character(raw[["Accession"]])
-    ),
+    WorkbookAccession = accession,
     stringsAsFactors = FALSE
   )
 }
@@ -239,7 +244,7 @@ load_workbook_annotation <- function() {
 # Same logic as original Interaction script:
 #
 # 1. Prefer SYMBOL already in All_Proteins.csv
-# 2. Otherwise match original worksheet rows
+# 2. Otherwise match accession-valid worksheet row IDs
 # ============================================================
 
 prepare_proteins <- function(
@@ -330,7 +335,7 @@ prepare_proteins <- function(
     }
 
     qc <- data.frame(
-      Source = "Original worksheet row ID",
+      Source = "Accession-valid worksheet row ID",
       OriginalRows = nrow(res),
       MatchedWorkbookRows = sum(matched),
       MatchingAccession = sum(
