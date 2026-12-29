@@ -25,7 +25,7 @@ dir.create(out,recursive=TRUE,showWarnings=FALSE)
 writecsv <- function(x,name) utils::write.csv(x,file.path(out,name),row.names=FALSE,na='')
 saveplot <- function(p,name,w,h){ggsave(file.path(out,paste0(name,'.pdf')),p,width=w,height=h,bg='white');ggsave(file.path(out,paste0(name,'.png')),p,width=w,height=h,dpi=600,bg='white')}
 fmt_p <- function(p)if(!is.finite(p)) 'NA' else if(p<.001)format(p,scientific=TRUE,digits=2)else sprintf('%.3f',p)
-shared <- c('Control-1','Control-4','Control-5','Control-8','EK-0124','TMGH-6','TMGH-32','EK-0166','EK-0029')
+shared <- c('HC_1','HC_3','HC_4','HC_6','HC_13','HC_16','HC_17','HC_14','HC_11')
 m0 <- as.data.frame(readxl::read_excel(meta_path))
 req <- c('FASTQ name','Donor ID','Sex','Age','Condition','Cell type','Batch')
 if(!all(req %in% names(m0)))stop('Missing metadata columns: ',paste(setdiff(req,names(m0)),collapse=', '))
