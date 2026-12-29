@@ -325,7 +325,7 @@ writeLines(c("Proteomics HC/MCI/AD, UDC-iN ONLY",
 
  "eBayes(trend=TRUE, robust=FALSE), BH FDR < 0.05; no fold-change cutoff.",
 
- "Direction is SECOND diagnosis minus FIRST: MCI-HC, AD-HC, AD-MCI.",
+ "Positive log2 fold changes indicate higher abundance in the first-named group relative to the second (MCI-HC, AD-HC, AD-MCI).",
 
  "GO BP ORA: UP and DOWN separate; universe = all mapped tested proteins.",
 
