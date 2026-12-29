@@ -27,7 +27,7 @@ meta_original <- m0 %>% dplyr::transmute(Sample=trimws(as.character(`FASTQ name`
 stopifnot(nrow(meta_original)==10L,base::setequal(meta_original$Donor,shared),!anyNA(meta_original),all(nzchar(meta_original$Batch)),length(unique(meta_original$Batch))==1L)
 meta_original$Source <- 'Original'
 # Additional samples use study-specific sample IDs; count-matrix headers must match exactly.
-extra <- data.frame(Sample=c('UDCiN_HC_7_1','UDCiN_HC_8_1','UDCiN_HC_9_1','UDCiN_HC_10_1','HC_2_1'),Donor=c('HC_7','HC_8','HC_9','HC_10','HC_2'),Sex=c('Male','Female','Male','Male','Female'),Age=c(18,28,19,20,12),Dx='HC',CellType='UDC-iN',Batch=c('1','1','1','1','Unknown'),Source=c(rep('Additional',4),'counts_full_FASTQ'))
+extra <- data.frame(Sample=c('UDCiN_HC_7_1','UDCiN_HC_8_1','UDCiN_HC_9_1','UDCiN_HC_10_1','HC_2_1'),Donor=c('HC_7','HC_8','HC_9','HC_10','HC_2'),Sex=c('Male','Female','Male','Male','Female'),Age=c(18,28,19,20,12),Dx='HC',CellType='UDC-iN',Batch=c('1','1','1','1','1'),Source=c(rep('Additional',4),'counts_full_FASTQ'))
 meta <- rbind(meta_original,extra) %>% dplyr::arrange(Age,Donor)
 rownames(meta)<-NULL
 stopifnot(nrow(meta)==15L,!anyDuplicated(meta$Donor),!anyDuplicated(meta$Sample),all(meta$Dx=='HC'),all(meta$CellType=='UDC-iN'),!'HC_5' %in% meta$Donor,!anyNA(meta),all(is.finite(meta$Age)),all(meta$Sex %in% c('Female','Male')))
